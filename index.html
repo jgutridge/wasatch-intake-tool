@@ -50,6 +50,7 @@
     .letter-preview-link { display: inline-flex; align-items: center; gap: .35rem; margin: 1.25rem 0 0 1.35rem; padding: 0; color: #1d527c; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; }
     .letter-preview-link:hover { color: #163f61; background: transparent; border: 0; transform: none; }
     #letter { max-height: calc(100vh - 9rem); margin: 0; overflow: auto; }
+    #charge-preview { display: block; width: min(800px, calc(100vw - 4rem)); height: min(76vh, 920px); border: 0; }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
     .page-footer { margin: 1.25rem 0 0; color: #789; font-size: .78rem; text-align: center; }
@@ -92,7 +93,7 @@
             <label><input type="checkbox" name="causes" value="Religious Liberty Protection"><span>Religious Liberty Protection</span></label>
           </div>
         </fieldset>
-        <label for="honorific">Honorific</label>
+        <label for="honorific">Client Honorific</label>
         <select id="honorific"><option value=""></option><option value="Mr.">Mr.</option><option value="Ms.">Ms.</option><option value="Mx.">Mx.</option><option value="Dr.">Dr.</option></select>
       </section>
       <button id="generate" type="button">Generate</button>
@@ -109,17 +110,19 @@
     <section id="charge-result" class="card hidden">
       <h2>UALD Charge Draft</h2>
       <button id="download-charge" type="button">Download UALD Charge PDF</button>
-      <p class="quiet-note">Reminder: Attorney review is required.</p>
+      <button id="preview-charge" class="letter-preview-link" type="button"><span aria-hidden="true">🔍</span> Preview</button>
+      <p class="quiet-note">Reminder: Attorney Review Required</p>
     </section>
 
     <section id="letter-result" class="card hidden">
       <h2>Client Next-Steps Letter</h2>
       <button id="download-letter" type="button">Download Client Letter</button>
-      <button id="preview-letter" class="letter-preview-link" type="button"><span aria-hidden="true">🔍</span> Preview Client Letter</button>
+      <button id="preview-letter" class="letter-preview-link" type="button"><span aria-hidden="true">🔍</span> Preview</button>
+      <p class="quiet-note">Reminder: Attorney Review Required</p>
     </section>
   </main>
   <footer class="page-footer">© 2026 Wasatch Vale LLP</footer>
-  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre></dialog>
+  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre><iframe id="charge-preview" class="hidden" title="UALD Charge PDF preview"></iframe></dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="./vendor/docx.umd.js"></script>
@@ -150,6 +153,7 @@
     let intakeFileName = '';
     let intakeExtractionError = false;
     let intakeExtracting = false;
+    let chargePreviewUrl = '';
 
     if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
@@ -414,24 +418,38 @@
       } catch (error) { console.error(error); }
       finally { $('download-letter').disabled = false; }
     }
+    async function makeChargePdf() {
+      const response = await fetch(FORM_URL); if (!response.ok) throw new Error('Unable to load the blank UALD Charge form.');
+      const { PDFDocument, StandardFonts, rgb } = window.PDFLib; const pdfDoc = await PDFDocument.load(await response.arrayBuffer());
+      const font = await pdfDoc.embedFont(StandardFonts.Helvetica); const page = pdfDoc.getPages()[0]; const black = rgb(0, 0, 0);
+      for (const [key, field] of Object.entries(TEXT_FIELDS)) if (key !== 'ualdNumber' && key !== 'eeocNumber') drawField(page, font, chargeData[key], field, black);
+      for (const cause of chargeData.selectedCauses || []) if (CAUSE_CENTERS[cause]) drawX(page, CAUSE_CENTERS[cause], black);
+      if (chargeData.continuingAction) drawX(page, [398, 544.75], black);
+      drawParticulars(pdfDoc, page, font, chargeData.particulars, black);
+      return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
+    }
     async function downloadCharge() {
       if (!chargeData || !window.PDFLib) return;
       $('download-charge').disabled = true;
       try {
-        const response = await fetch(FORM_URL); if (!response.ok) throw new Error('Unable to load the blank UALD Charge form.');
-        const { PDFDocument, StandardFonts, rgb } = window.PDFLib; const pdfDoc = await PDFDocument.load(await response.arrayBuffer());
-        const font = await pdfDoc.embedFont(StandardFonts.Helvetica); const page = pdfDoc.getPages()[0]; const black = rgb(0, 0, 0);
-        for (const [key, field] of Object.entries(TEXT_FIELDS)) if (key !== 'ualdNumber' && key !== 'eeocNumber') drawField(page, font, chargeData[key], field, black);
-        for (const cause of chargeData.selectedCauses || []) if (CAUSE_CENTERS[cause]) drawX(page, CAUSE_CENTERS[cause], black);
-        if (chargeData.continuingAction) drawX(page, [398, 544.75], black);
-        drawParticulars(pdfDoc, page, font, chargeData.particulars, black);
         const lastName = String(chargeData.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING';
-        downloadBlob(new Blob([await pdfDoc.save()], { type: 'application/pdf' }), `${lastName}_UALD Charge_[Draft].pdf`);
+        downloadBlob(await makeChargePdf(), `${lastName}_UALD Charge_[Draft].pdf`);
       } catch (error) { console.error(error); }
       finally { $('download-charge').disabled = false; }
     }
+    async function previewCharge() {
+      if (!chargeData || !window.PDFLib) return;
+      try {
+        if (chargePreviewUrl) URL.revokeObjectURL(chargePreviewUrl);
+        chargePreviewUrl = URL.createObjectURL(await makeChargePdf());
+        $('letter').classList.add('hidden'); $('charge-preview').src = chargePreviewUrl; $('charge-preview').classList.remove('hidden'); $('letter-preview').showModal();
+      } catch (error) { console.error(error); }
+    }
+    function previewLetter() { $('charge-preview').classList.add('hidden'); $('letter').classList.remove('hidden'); $('letter-preview').showModal(); }
+    function closePreview() { $('letter-preview').close(); $('charge-preview').src = ''; if (chargePreviewUrl) { URL.revokeObjectURL(chargePreviewUrl); chargePreviewUrl = ''; } }
+    function hideDraftOutputs() { calendarDeadline = null; chargeData = null; letterData = null; $('deadlines').classList.add('hidden'); $('charge-result').classList.add('hidden'); $('letter-result').classList.add('hidden'); }
     $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge); $('download-letter').addEventListener('click', downloadClientLetter);
-    $('preview-letter').addEventListener('click', () => $('letter-preview').showModal()); $('close-letter-preview').addEventListener('click', () => $('letter-preview').close());
+    $('preview-charge').addEventListener('click', previewCharge); $('preview-letter').addEventListener('click', previewLetter); $('close-letter-preview').addEventListener('click', closePreview);
     $('paste-mode').addEventListener('click', () => setIntakeMode('paste'));
     $('file-mode').addEventListener('click', () => setIntakeMode('upload'));
     $('upload-intake').addEventListener('click', () => $('intake-file').click());
@@ -494,16 +512,17 @@
     $('generate').addEventListener('click', async () => {
       const dateValue = $('adverse-date').value, pastedIntake = $('intake').value.trim(), selectedCauses = Array.from(document.querySelectorAll('input[name="causes"]:checked')).map((input) => input.value), honorific = $('honorific').value, attorneyNotes = `Causes: ${selectedCauses.join(', ')}\nHonorific: ${honorific}`, status = $('status'); status.className = '';
       if (!dateValue) { status.textContent = 'A date of adverse action is required before generating.'; status.className = 'error'; return; }
-      showDeadline(dateValue);
       if (intakeExtracting) { status.textContent = 'Wait for intake-file text extraction to finish before generating.'; status.className = 'error'; return; }
       if (intakeMode === 'upload' && intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file.'; status.className = 'error'; return; }
       const intake = intakeMode === 'upload' ? intakeFileText : pastedIntake;
       if (!intake) { status.textContent = intakeMode === 'upload' ? 'Upload an intake before generating drafts.' : 'Paste an intake before generating drafts.'; status.className = 'error'; return; }
-      $('generate').disabled = true; status.textContent = ''; $('loading-dots').classList.remove('hidden');
+      hideDraftOutputs(); $('generate').disabled = true; status.textContent = ''; $('loading-dots').classList.remove('hidden');
       try {
         const deadline = addDays(localDate(dateValue), 180), today = new Date(), ualdDeadline = displayDate(deadline), currentDate = displayDate(today);
         today.setHours(0, 0, 0, 0);
         const data = await requestDraft({ intake, attorneyNotes, today: currentDate, ualdDeadline });
+        if (!data.employmentMatter) { status.textContent = 'This intake does not describe an employment matter. No drafts were generated.'; status.className = 'error'; return; }
+        showDeadline(dateValue);
         chargeData = normalizeClientNameFields(enforceExactActDates(data.charge, intake), honorific);
         letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today, employeeCountMissing: !hasStatedEmployeeCount(intake) };
         $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden');
