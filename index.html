@@ -18,6 +18,8 @@
     .field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-top: 1rem; }
     .field-heading label { margin: 0 0 .4rem; } .field-heading button { margin: 0 0 .4rem; padding: .45rem .7rem; font-size: .9rem; }
     .helper { color: #586174; font-size: .9rem; margin: .4rem 0 0; }
+    .file-summary { display: flex; align-items: center; gap: .75rem; margin: .55rem 0 0; padding: .65rem .75rem; background: #f1f5f9; border-radius: 6px; }
+    .file-summary button { margin: 0; padding: .4rem .65rem; font-size: .9rem; }
     #status { min-height: 1.4rem; margin: 1rem 0 0; } .error { color: #a61b1b; font-weight: 650; }
     .deadline { padding: .75rem; background: #f1f5f9; border-radius: 6px; margin-top: .6rem; } .passed { color: #a61b1b; font-weight: 700; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.5; background: #f7f9fb; border-left: 4px solid #1b4d76; padding: 1rem; }
@@ -31,7 +33,7 @@
     <p class="lede">Internal intake drafting tool — drafts require attorney review.</p>
 
     <section class="card">
-      <label for="adverse-date">Date of adverse action <span aria-hidden="true">*</span></label>
+      <label for="adverse-date">Date of adverse action</label>
       <input id="adverse-date" type="date" required>
       <div class="field-heading">
         <label for="intake">Client intake text</label>
@@ -39,7 +41,11 @@
       </div>
       <input id="intake-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf" hidden>
       <textarea id="intake" placeholder="Paste the client intake here..."></textarea>
-      <p id="file-status" class="helper" aria-live="polite">Paste text or upload a DOCX or text-based PDF. You can review and edit extracted text before generating.</p>
+      <div id="file-summary" class="file-summary hidden" aria-live="polite">
+        <span id="file-summary-text"></span>
+        <button id="remove-file" class="secondary" type="button">Remove file</button>
+      </div>
+      <p id="file-status" class="helper" aria-live="polite">Paste text or upload a DOCX or text-based PDF. Uploaded-file text is used when generating; pasted text remains available as an alternative.</p>
       <label for="attorney-notes">Attorney notes or answers</label>
       <textarea id="attorney-notes" placeholder="Add attorney notes or answers here..."></textarea>
       <button id="generate" type="button">Generate</button>
@@ -85,6 +91,8 @@
     };
     let calendarDeadline = null;
     let chargeData = null;
+    let intakeFileText = '';
+    let intakeFileName = '';
     let intakeExtractionError = false;
     let intakeExtracting = false;
 
@@ -102,6 +110,19 @@
     function setFileStatus(message, isError = false) {
       $('file-status').textContent = message;
       $('file-status').className = isError ? 'helper error' : 'helper';
+    }
+    function wordCount(text) { return text.trim().split(/\s+/).filter(Boolean).length; }
+    function showFileSummary(message) {
+      $('file-summary-text').textContent = message;
+      $('file-summary').classList.remove('hidden');
+    }
+    function removeIntakeFile() {
+      intakeFileText = '';
+      intakeFileName = '';
+      intakeExtractionError = false;
+      $('intake-file').value = '';
+      $('file-summary').classList.add('hidden');
+      setFileStatus('File removed. Paste text or upload a DOCX or text-based PDF.');
     }
     function supportedIntakeFile(file) {
       const name = file.name.toLowerCase();
@@ -125,14 +146,19 @@
     async function uploadIntakeFile() {
       const file = $('intake-file').files[0];
       if (!file) return;
+      intakeFileName = file.name;
+      intakeFileText = '';
+      intakeExtractionError = false;
       if (!supportedIntakeFile(file)) {
         intakeExtractionError = true;
-        setFileStatus('Choose a DOCX or PDF intake file, or paste the intake text instead.', true);
+        showFileSummary(`${file.name} could not be read.`);
+        setFileStatus('Choose a DOCX or PDF intake file. Remove this file before generating with pasted text.', true);
         return;
       }
       if (file.size > 20 * 1024 * 1024) {
         intakeExtractionError = true;
-        setFileStatus('The intake file is too large to extract in the browser. Paste the intake text instead.', true);
+        showFileSummary(`${file.name} could not be read.`);
+        setFileStatus('The intake file is too large to extract in the browser. Remove it before generating with pasted text.', true);
         return;
       }
       intakeExtracting = true;
@@ -140,13 +166,15 @@
       setFileStatus(`Extracting text from ${file.name}…`);
       try {
         const text = file.name.toLowerCase().endsWith('.docx') ? await extractDocxText(file) : await extractPdfText(file);
-        if (!text || !text.trim()) throw new Error('No readable text was found. The PDF may be scanned or protected. Paste the intake text instead.');
-        $('intake').value = text.trim();
+        if (!text || !text.trim()) throw new Error('No readable text was found. The PDF may be scanned or protected.');
+        intakeFileText = text.trim();
         intakeExtractionError = false;
-        setFileStatus(`Text extracted from ${file.name}. Review or edit it before generating.`);
+        showFileSummary(`${file.name} — ${wordCount(intakeFileText)} words read.`);
+        setFileStatus('The uploaded file will be used when generating. Pasted text is still available, but the file takes priority.');
       } catch (error) {
         intakeExtractionError = true;
-        setFileStatus(error.message || 'Could not extract readable text from this file. Paste the intake text instead.', true);
+        showFileSummary(`${file.name} — 0 words read.`);
+        setFileStatus(`${error.message || 'Could not extract readable text from this file.'} Remove the file before generating with pasted text.`, true);
       } finally {
         intakeExtracting = false;
         $('upload-intake').disabled = false;
@@ -224,19 +252,18 @@
     $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge);
     $('upload-intake').addEventListener('click', () => $('intake-file').click());
     $('intake-file').addEventListener('change', uploadIntakeFile);
-    $('intake').addEventListener('input', () => {
-      if (intakeExtractionError) { intakeExtractionError = false; setFileStatus('Intake text changed. It will be treated the same as pasted text.'); }
-    });
+    $('remove-file').addEventListener('click', removeIntakeFile);
     $('generate').addEventListener('click', async () => {
-      const dateValue = $('adverse-date').value, intake = $('intake').value.trim(), attorneyNotes = $('attorney-notes').value.trim(), status = $('status'); status.className = '';
+      const dateValue = $('adverse-date').value, pastedIntake = $('intake').value.trim(), attorneyNotes = $('attorney-notes').value.trim(), status = $('status'); status.className = '';
       if (!dateValue) { status.textContent = 'A date of adverse action is required before generating.'; status.className = 'error'; return; }
       showDeadline(dateValue);
       if (intakeExtracting) { status.textContent = 'Wait for intake-file text extraction to finish before generating.'; status.className = 'error'; return; }
-      if (intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file. Paste or edit intake text before generating.'; status.className = 'error'; return; }
+      if (intakeFileName && intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file. Remove the file before generating with pasted text.'; status.className = 'error'; return; }
+      const intake = intakeFileName ? intakeFileText : pastedIntake;
       if (!intake) { status.textContent = 'Paste or upload an intake before generating drafts.'; status.className = 'error'; return; }
       $('generate').disabled = true; status.textContent = 'Generating draft materials…';
       try {
-        const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intake, attorneyNotes }) });
+        const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intake, attorneyNotes, today: displayDate(new Date()), ualdDeadline: displayDate(addDays(localDate(dateValue), 180)) }) });
         const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Unable to generate draft materials.');
         chargeData = data.charge; $('letter').textContent = data.letter; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden'); status.textContent = 'Draft materials generated.';
       } catch (error) { status.textContent = error.message; status.className = 'error'; }
