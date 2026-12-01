@@ -33,10 +33,15 @@
     #upload-panel { margin: 0; }
     .attorney-notes { margin-top: 1.6rem; } .attorney-notes h2 { margin-bottom: 1rem; }
     fieldset { border: 0; margin: 0; padding: 0; } legend { color: #263f56; font-size: .92rem; font-weight: 700; letter-spacing: .01em; margin: 0 0 .5rem; padding: 0; }
-    .cause-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .55rem .9rem; }
-    .cause-grid label { display: flex; align-items: center; gap: .5rem; margin: 0; color: #263f56; font-size: .92rem; font-weight: 500; }
-    .cause-grid input { width: auto; margin: 0; padding: 0; box-shadow: none; }
+    .cause-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem .9rem; align-items: start; }
+    .cause-grid label { display: flex; align-items: flex-start; gap: .5rem; margin: 0; color: #263f56; font-size: .92rem; font-weight: 500; line-height: 1.35; }
+    .cause-grid input { width: auto; margin: .14rem 0 0; padding: 0; box-shadow: none; flex: 0 0 auto; }
     #honorific { margin-top: .5rem; }
+    dialog { width: min(840px, calc(100% - 2rem)); max-width: 840px; max-height: calc(100vh - 2rem); margin: auto; padding: 1rem; border: 1px solid #c9d7e1; border-radius: 8px; box-shadow: 0 18px 54px rgba(24, 47, 68, .24); background: #fff; }
+    dialog::backdrop { background: rgba(21, 39, 54, .52); }
+    .letter-preview-close { display: block; margin: 0 0 .75rem auto; min-width: 2.25rem; padding: .3rem .55rem; font-size: 1.25rem; line-height: 1; }
+    #letter { max-height: calc(100vh - 9rem); margin: 0; overflow: auto; }
+    @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
   </style>
 </head>
@@ -48,7 +53,7 @@
         <button id="paste-mode" class="secondary" type="button" aria-pressed="true">Paste Text</button>
         <button id="file-mode" class="secondary" type="button" aria-pressed="false">Upload Intake File (.DOCX or .PDF)</button>
       </div>
-      <label for="adverse-date">Date of Adverse Action</label>
+      <label for="adverse-date">Date of Most Recent Adverse Action</label>
       <input id="adverse-date" type="date" required>
       <textarea id="intake" aria-label="Client Intake Text" placeholder="Paste the client intake here..."></textarea>
       <div id="upload-panel" class="hidden">
@@ -65,17 +70,17 @@
         <fieldset>
           <legend>Causes</legend>
           <div class="cause-grid">
-            <label><input type="checkbox" name="causes" value="Race">Race</label>
-            <label><input type="checkbox" name="causes" value="Color">Color</label>
-            <label><input type="checkbox" name="causes" value="Sex">Sex</label>
-            <label><input type="checkbox" name="causes" value="Religion">Religion</label>
-            <label><input type="checkbox" name="causes" value="National Origin">National Origin</label>
-            <label><input type="checkbox" name="causes" value="Retaliation">Retaliation</label>
-            <label><input type="checkbox" name="causes" value="Age">Age</label>
-            <label><input type="checkbox" name="causes" value="Disability">Disability</label>
-            <label><input type="checkbox" name="causes" value="Gender Identity">Gender Identity</label>
-            <label><input type="checkbox" name="causes" value="Sexual Orientation">Sexual Orientation</label>
-            <label><input type="checkbox" name="causes" value="Religious Liberty Protection">Religious Liberty Protection</label>
+            <label><input type="checkbox" name="causes" value="Race"><span>Race</span></label>
+            <label><input type="checkbox" name="causes" value="Color"><span>Color</span></label>
+            <label><input type="checkbox" name="causes" value="Sex"><span>Sex</span></label>
+            <label><input type="checkbox" name="causes" value="Religion"><span>Religion</span></label>
+            <label><input type="checkbox" name="causes" value="National Origin"><span>National Origin</span></label>
+            <label><input type="checkbox" name="causes" value="Retaliation"><span>Retaliation</span></label>
+            <label><input type="checkbox" name="causes" value="Age"><span>Age</span></label>
+            <label><input type="checkbox" name="causes" value="Disability"><span>Disability</span></label>
+            <label><input type="checkbox" name="causes" value="Gender Identity"><span>Gender Identity</span></label>
+            <label><input type="checkbox" name="causes" value="Sexual Orientation"><span>Sexual Orientation</span></label>
+            <label><input type="checkbox" name="causes" value="Religious Liberty Protection"><span>Religious Liberty Protection</span></label>
           </div>
         </fieldset>
         <label for="honorific">Honorific</label>
@@ -98,10 +103,12 @@
     </section>
 
     <section id="letter-result" class="card hidden">
-      <h2>Client Next-Steps Letter</h2><pre id="letter"></pre>
+      <h2>Client Next-Steps Letter</h2>
+      <button id="preview-letter" class="secondary" type="button">Preview Client Letter</button>
       <button id="download-letter" type="button">Download Client Letter</button>
     </section>
   </main>
+  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre></dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="./vendor/docx.umd.js"></script>
@@ -266,9 +273,9 @@
       lines.forEach((line, index) => page.drawText(line, { x, y: y - index * lineHeight, size, font, color }));
     }
     function drawParticulars(pdfDoc, page, font, particulars, color) {
-      let size = 6.4, lineHeight = size * 1.22, lines = wrappedParticulars(font, particulars, size);
+      let size = 8.5, lineHeight = size * 1.22, lines = wrappedParticulars(font, particulars, size);
       let maxLines = Math.floor((506.6 - 341.2) / lineHeight) + 1;
-      while (lines.length > maxLines && size > 6) { size = Math.max(6, size - 0.1); lineHeight = size * 1.22; lines = wrappedParticulars(font, particulars, size); maxLines = Math.floor((506.6 - 341.2) / lineHeight) + 1; }
+      while (lines.length > maxLines && size > 7.2) { size = Math.max(7.2, size - 0.1); lineHeight = size * 1.22; lines = wrappedParticulars(font, particulars, size); maxLines = Math.floor((506.6 - 341.2) / lineHeight) + 1; }
       if (lines.length <= maxLines) return drawLines(page, font, lines, 19.6, 506.6, size, lineHeight, color);
       drawLines(page, font, [...lines.slice(0, maxLines - 1), 'See Exhibit A.'], 19.6, 506.6, size, lineHeight, color);
       let remaining = lines.slice(maxLines - 1);
@@ -277,9 +284,17 @@
         const count = 62; drawLines(exhibit, font, remaining.slice(0, count), 40, 720, 9, 11, color); remaining = remaining.slice(count);
       }
     }
+    function normalizedDeliveryLine(value) { return String(value || '').trim().replace(/^Sent via U\.S\. Mail\.$/, 'Sent via U.S. Mail'); }
+    function employerWithSentenceEnd(value) { const employer = String(value || '').trim(); return /[.!?]$/.test(employer) ? employer : `${employer}.`; }
+    function clientRequestItems(items) {
+      const excluded = /\b(?:UALD|EEOC|cause status|continuing action status|causeStatus|continuingAction)\b/i;
+      return (items || []).map((item) => String(item || '').trim()).filter((item) => item && !excluded.test(item));
+    }
     function clientLetter() {
       if (!letterData) return null;
       const { parts, today, deadline, deadlinePassed } = letterData;
+      const deliveryLine = normalizedDeliveryLine(parts.deliveryLine);
+      const employerSentence = employerWithSentenceEnd(parts.employer);
       const deadlineText = deadlinePassed
         ? `Important deadline: Based on the date in your intake, the deadline to file a charge with the Utah Antidiscrimination and Labor Division (UALD) was ${deadline}. An attorney will review your options with you.`
         : `Important deadline: Your charge must be filed with the Utah Antidiscrimination and Labor Division (UALD) by ${deadline}. Please send us the information below as soon as possible so we can meet this deadline.`;
@@ -289,17 +304,17 @@
         'Any requests for accommodation and the responses you received',
         'Any medical records related to your claim',
         'The names and contact information of any witnesses',
-        ...(parts.missingItems || [])
+        ...clientRequestItems(parts.missingItems)
       ];
       const preview = [
         'DRAFT: ATTORNEY REVIEW REQUIRED',
         'CONFIDENTIAL',
         today,
-        parts.deliveryLine,
+        deliveryLine,
         parts.clientAddressBlock,
         `Re: Your Employment with ${parts.employer}`,
         parts.greeting,
-        `Thank you for choosing Wasatch Vale LLP to represent you regarding your employment with ${parts.employer}. We have reviewed the information you provided.`,
+        `Thank you for choosing Wasatch Vale LLP to represent you regarding your employment with ${employerSentence} We have reviewed the information you provided.`,
         parts.summary,
         'If anything in this summary is wrong or incomplete, please let us know.',
         deadlineText,
@@ -308,7 +323,7 @@
         'In the meantime, please keep all documents, emails, and text messages related to your job, and do not delete anything. Let us know right away if your address or phone number changes. We also recommend that you not post about your former job or this matter on social media.',
         'If you have any questions, please call us at (801) 555-0142.\n\nSincerely,\n\nWASATCH VALE LLP\n\n\n\n'
       ].join('\n\n');
-      return { deadlineText, preview, requestedItems };
+      return { deadlineText, deliveryLine, employerSentence, preview, requestedItems };
     }
     function docParagraph(docx, text, options = {}) {
       const { children, spacing, ...paragraphOptions } = options;
@@ -349,23 +364,23 @@
           new Paragraph({ children: [new TextRun({ text: 'DRAFT: ATTORNEY REVIEW REQUIRED', bold: true, color: 'C00000' })], spacing: { line: 240, after: 240 } }),
           new Paragraph({ children: [new TextRun({ text: 'CONFIDENTIAL', bold: true })], spacing: { line: 240, after: 240 } }),
           new Paragraph({ text: letterData.today, alignment: AlignmentType.CENTER, spacing: { line: 240, after: 240 } }),
-          new Paragraph({ children: [new TextRun({ text: letterData.parts.deliveryLine, bold: true, italics: true })], spacing: { line: 240, after: 240 } }),
+          new Paragraph({ children: [new TextRun({ text: letter.deliveryLine, bold: true, italics: true })], spacing: { line: 240, after: 240 } }),
           ...letterData.parts.clientAddressBlock.split('\n').map((line) => docParagraph(docx, line, { spacing: { line: 240, after: 0 } })),
-          docParagraph(docx, `Re: Your Employment with ${letterData.parts.employer}`, { children: [new TextRun({ text: `Re: Your Employment with ${letterData.parts.employer}`, bold: true, italics: true })] }),
+          docParagraph(docx, `Re: Your Employment with ${letterData.parts.employer}`, { children: [new TextRun({ text: `Re: Your Employment with ${letterData.parts.employer}`, bold: true, italics: true })], spacing: { before: 240, line: 240, after: 240 } }),
           docParagraph(docx, letterData.parts.greeting),
-          docParagraph(docx, `Thank you for choosing Wasatch Vale LLP to represent you regarding your employment with ${letterData.parts.employer}. We have reviewed the information you provided.`),
+          docParagraph(docx, `Thank you for choosing Wasatch Vale LLP to represent you regarding your employment with ${letter.employerSentence} We have reviewed the information you provided.`),
           docParagraph(docx, letterData.parts.summary),
           docParagraph(docx, 'If anything in this summary is wrong or incomplete, please let us know.'),
           new Paragraph({ children: [new TextRun({ text: 'Important deadline:', bold: true }), new TextRun({ text: ` ${letter.deadlineText.replace(/^Important deadline:\s*/, '')}` })], spacing: { line: 240, after: 240 } }),
           docParagraph(docx, 'Here is what happens next. An attorney will review your information, and we will prepare a charge for you to review. Once you approve it, you will need to sign the charge in front of a notary, so please bring a photo ID, such as a driver\'s license. After the signed charge is filed, UALD also files it with the federal Equal Employment Opportunity Commission (EEOC). UALD will then mail a copy of the charge to you and to your former employer, along with information about its voluntary mediation program. If the matter is not resolved through mediation, UALD will investigate.'),
           docParagraph(docx, 'To prepare your charge, please send us copies of the following and keep the originals:'),
-          ...letter.requestedItems.map((item) => new Paragraph({ text: item, bullet: { level: 0 }, spacing: { line: 240, after: 0 } })),
+          ...letter.requestedItems.map((item, index) => new Paragraph({ text: item, bullet: { level: 0 }, spacing: { line: 240, after: index === letter.requestedItems.length - 1 ? 240 : 0 } })),
           docParagraph(docx, 'In the meantime, please keep all documents, emails, and text messages related to your job, and do not delete anything. Let us know right away if your address or phone number changes. We also recommend that you not post about your former job or this matter on social media.'),
           docParagraph(docx, 'If you have any questions, please call us at (801) 555-0142.'),
           new Paragraph({ text: 'Sincerely,', indent: { left: 4680 }, spacing: { line: 240, after: 240 } }),
           new Paragraph({ text: 'WASATCH VALE LLP', indent: { left: 4680 }, spacing: { line: 240, after: 1440 } })
         ];
-        const doc = new Document({ creator: 'Wasatch Vale LLP', styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 240, after: 240 } } } } }, sections: [{ properties: { page: { width: 12240, height: 15840, margin: { top: 1800, right: 1440, bottom: 1800, left: 1440, header: 620, footer: 500 } } }, headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: logoData, transformation: { width: 360, height: 52 }, type: 'png' })] })] }) }, footers: { default: footer }, children }] });
+        const doc = new Document({ creator: 'Wasatch Vale LLP', styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 240, after: 240 } } } } }, sections: [{ properties: { page: { width: 12240, height: 15840, margin: { top: 1980, right: 1440, bottom: 2520, left: 1440, header: 720, footer: 500 } } }, headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: logoData, transformation: { width: 360, height: 52 }, type: 'png' })] })] }) }, footers: { default: footer }, children }] });
         const lastName = String(chargeData?.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING';
         downloadBlob(await Packer.toBlob(doc), `${lastName}_Client Letter_[Draft].docx`);
       } catch (error) { status.textContent = error.message || 'Unable to create the Client Letter.'; status.className = 'error'; }
@@ -378,7 +393,7 @@
         const response = await fetch(FORM_URL); if (!response.ok) throw new Error('Unable to load the blank UALD Charge form.');
         const { PDFDocument, StandardFonts, rgb } = window.PDFLib; const pdfDoc = await PDFDocument.load(await response.arrayBuffer());
         const font = await pdfDoc.embedFont(StandardFonts.Helvetica); const page = pdfDoc.getPages()[0]; const black = rgb(0, 0, 0);
-        for (const [key, field] of Object.entries(TEXT_FIELDS)) drawField(page, font, chargeData[key], field, black);
+        for (const [key, field] of Object.entries(TEXT_FIELDS)) if (key !== 'ualdNumber' && key !== 'eeocNumber') drawField(page, font, chargeData[key], field, black);
         for (const cause of chargeData.selectedCauses || []) if (CAUSE_CENTERS[cause]) drawX(page, CAUSE_CENTERS[cause], black);
         if (chargeData.continuingAction) drawX(page, [398, 544.75], black);
         drawParticulars(pdfDoc, page, font, chargeData.particulars, black);
@@ -389,6 +404,7 @@
       finally { $('download-charge').disabled = false; }
     }
     $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge); $('download-letter').addEventListener('click', downloadClientLetter);
+    $('preview-letter').addEventListener('click', () => $('letter-preview').showModal()); $('close-letter-preview').addEventListener('click', () => $('letter-preview').close());
     $('paste-mode').addEventListener('click', () => setIntakeMode('paste'));
     $('file-mode').addEventListener('click', () => setIntakeMode('upload'));
     $('upload-intake').addEventListener('click', () => $('intake-file').click());
