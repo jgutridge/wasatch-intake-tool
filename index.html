@@ -26,7 +26,11 @@
     .helper { color: #607386; font-size: .88rem; line-height: 1.45; margin: .6rem 0 0; }
     .file-summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; padding: .8rem .9rem; color: #29465e; background: #f1f6f9; border: 1px solid #d5e2eb; border-radius: 7px; }
     .file-summary button { margin: 0; padding: .42rem .7rem; font-size: .86rem; white-space: nowrap; }
-    #status { min-height: 1.4rem; margin: 1.15rem 0 0; } .error { color: #a61b1b; font-weight: 650; }
+    #status { margin: 1.15rem 0 0; } #status:empty { display: none; } .error { color: #a61b1b; font-weight: 650; }
+    .loading-dots { display: flex; align-items: center; gap: .32rem; min-height: 1.4rem; margin: 1.15rem 0 0; }
+    .loading-dots span { width: .42rem; height: .42rem; border-radius: 50%; background: #1d527c; animation: bounce 900ms ease-in-out infinite; }
+    .loading-dots span:nth-child(2) { animation-delay: 120ms; } .loading-dots span:nth-child(3) { animation-delay: 240ms; }
+    @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-.35rem); } }
     .deadline { padding: .9rem 1rem; background: #f1f6f9; border: 1px solid #d5e2eb; border-radius: 7px; margin-top: .6rem; } .passed { color: #a61b1b; font-weight: 700; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #243f57; font: inherit; line-height: 1.6; background: #f7fafc; border: 1px solid #dce6ed; border-left: 4px solid #1d527c; border-radius: 0 7px 7px 0; padding: 1.1rem; }
     .quiet-note { margin: .75rem 0 0; color: #607386; font-size: .88rem; }
@@ -43,11 +47,12 @@
     dialog { width: min(840px, calc(100% - 2rem)); max-width: 840px; max-height: calc(100vh - 2rem); margin: auto; padding: 1rem; border: 1px solid #c9d7e1; border-radius: 8px; box-shadow: 0 18px 54px rgba(24, 47, 68, .24); background: #fff; }
     dialog::backdrop { background: rgba(21, 39, 54, .52); }
     .letter-preview-close { display: block; margin: 0 0 .75rem auto; min-width: 2.25rem; padding: .3rem .55rem; font-size: 1.25rem; line-height: 1; }
-    .letter-preview-link { display: inline-flex; align-items: center; gap: .35rem; margin: 1.25rem 0 0; padding: 0; color: #1d527c; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-decoration: underline; text-underline-offset: .15em; }
+    .letter-preview-link { display: inline-flex; align-items: center; gap: .35rem; margin: 1.25rem 0 0 1.35rem; padding: 0; color: #1d527c; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; }
     .letter-preview-link:hover { color: #163f61; background: transparent; border: 0; transform: none; }
     #letter { max-height: calc(100vh - 9rem); margin: 0; overflow: auto; }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
+    .page-footer { margin: 2.5rem 0 0; color: #789; font-size: .78rem; text-align: center; }
   </style>
 </head>
 <body>
@@ -93,6 +98,7 @@
       </section>
       <button id="generate" type="button">Generate</button>
       <p id="status" role="alert" aria-live="polite"></p>
+      <div id="loading-dots" class="loading-dots hidden" aria-label="Generating"><span></span><span></span><span></span></div>
     </section>
 
     <section id="deadlines" class="card hidden">
@@ -113,6 +119,7 @@
       <button id="preview-letter" class="letter-preview-link" type="button"><span aria-hidden="true">🔍</span> Preview Client Letter</button>
     </section>
   </main>
+  <footer class="page-footer">© 2026 Wasatch Vale LLP</footer>
   <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre></dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
@@ -301,9 +308,22 @@
     }
     function normalizedDeliveryLine(value) { return String(value || '').trim().replace(/^Sent via U\.S\. Mail\.$/, 'Sent via U.S. Mail'); }
     function employerWithSentenceEnd(value) { const employer = String(value || '').trim(); return /[.!?]$/.test(employer) ? employer : `${employer}.`; }
+    const FIXED_REQUESTED_ITEMS = [
+      'A recent pay stub or W-2',
+      'Any termination notice, discipline letters, or performance reviews',
+      'Any requests for accommodation and the responses you received',
+      'Any medical records related to your claim',
+      'The names and contact information of any witnesses'
+    ];
+    const EMPLOYEE_COUNT_ITEM = 'The approximate number of employees at your former employer';
+    function itemKey(item) { return String(item || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(?:a|an|the|any)\s+/, ''); }
+    function capitalizeItem(item) { const text = String(item || '').trim(); return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''; }
     function clientRequestItems(items) {
       const excluded = /\b(?:UALD|EEOC|cause status|continuing action status|causeStatus|continuingAction)\b/i;
-      return (items || []).map((item) => String(item || '').trim()).filter((item) => item && !excluded.test(item));
+      const knownItems = new Set(FIXED_REQUESTED_ITEMS.map(itemKey));
+      return (items || []).map(capitalizeItem).filter((item) => item && !excluded.test(item)).filter((item) => {
+        const key = itemKey(item); if (!key || knownItems.has(key)) return false; knownItems.add(key); return true;
+      });
     }
     function clientLetter() {
       if (!letterData) return null;
@@ -313,14 +333,8 @@
       const deadlineText = deadlinePassed
         ? `Important deadline: Based on the date in your intake, the deadline to file a charge with the Utah Antidiscrimination and Labor Division (UALD) was ${deadline}. An attorney will review your options with you.`
         : `Important deadline: Your charge must be filed with the Utah Antidiscrimination and Labor Division (UALD) by ${deadline}. Please send us the information below as soon as possible so we can meet this deadline.`;
-      const requestedItems = [
-        'A recent pay stub or W-2',
-        'Any termination notice, discipline letters, or performance reviews',
-        'Any requests for accommodation and the responses you received',
-        'Any medical records related to your claim',
-        'The names and contact information of any witnesses',
-        ...clientRequestItems(parts.missingItems)
-      ];
+      const requestedItems = [...FIXED_REQUESTED_ITEMS, ...clientRequestItems(parts.missingItems)];
+      if (letterData.employeeCountMissing && !requestedItems.some((item) => itemKey(item) === itemKey(EMPLOYEE_COUNT_ITEM))) requestedItems.push(EMPLOYEE_COUNT_ITEM);
       const preview = [
         'DRAFT: ATTORNEY REVIEW REQUIRED',
         'CONFIDENTIAL',
@@ -436,6 +450,43 @@
       }
       throw lastError;
     }
+    function hasStatedEmployeeCount(intake) { return /\b(?:about|approximately|around|roughly|over|under|more than|less than)?\s*\d[\d,]*\s+(?:employees?|workers?|staff members?)\b/i.test(intake); }
+    function statedDateParts(value) {
+      const text = String(value || '').trim(); let match;
+      if ((match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+      if ((match = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return { year: Number(match[3]), month: Number(match[1]), day: Number(match[2]) };
+      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      if ((match = text.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/))) {
+        const month = monthNames.findIndex((name) => name.toLowerCase().startsWith(match[1].toLowerCase()));
+        if (month >= 0) return { year: Number(match[3]), month: month + 1, day: Number(match[2]) };
+      }
+      if ((match = text.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/))) {
+        const month = monthNames.findIndex((name) => name.toLowerCase().startsWith(match[2].toLowerCase()));
+        if (month >= 0) return { year: Number(match[3]), month: month + 1, day: Number(match[1]) };
+      }
+      return null;
+    }
+    function intakeStatesExactDate(intake, value) {
+      const parts = statedDateParts(value); if (!parts) return false;
+      const { year, month, day } = parts, paddedMonth = String(month).padStart(2, '0'), paddedDay = String(day).padStart(2, '0');
+      const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const name = names[month - 1], shortName = name.slice(0, 3), source = String(intake || '');
+      return [
+        new RegExp(`\\b${year}-${paddedMonth}-${paddedDay}\\b`),
+        new RegExp(`\\b${paddedMonth}/${paddedDay}/${year}\\b`),
+        new RegExp(`\\b${month}/${day}/${year}\\b`),
+        new RegExp(`\\b(?:${name}|${shortName})\\.?\\s+${day},?\\s+${year}\\b`, 'i'),
+        new RegExp(`\\b${day}\\s+(?:${name}|${shortName})\\.?\\s+${year}\\b`, 'i')
+      ].some((pattern) => pattern.test(source));
+    }
+    function enforceExactActDates(charge, intake) {
+      const result = { ...charge };
+      for (const [key, description] of [['earliestDate', 'earliest discriminatory act'], ['latestDate', 'latest discriminatory act']]) {
+        const value = String(result[key] || '');
+        if (!value.startsWith('[MISSING:') && !intakeStatesExactDate(intake, value)) result[key] = `[MISSING: exact date of ${description}]`;
+      }
+      return result;
+    }
     $('generate').addEventListener('click', async () => {
       const dateValue = $('adverse-date').value, pastedIntake = $('intake').value.trim(), selectedCauses = Array.from(document.querySelectorAll('input[name="causes"]:checked')).map((input) => input.value), honorific = $('honorific').value, attorneyNotes = `Causes: ${selectedCauses.join(', ')}\nHonorific: ${honorific}`, status = $('status'); status.className = '';
       if (!dateValue) { status.textContent = 'A date of adverse action is required before generating.'; status.className = 'error'; return; }
@@ -444,16 +495,16 @@
       if (intakeMode === 'upload' && intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file.'; status.className = 'error'; return; }
       const intake = intakeMode === 'upload' ? intakeFileText : pastedIntake;
       if (!intake) { status.textContent = intakeMode === 'upload' ? 'Upload an intake before generating drafts.' : 'Paste an intake before generating drafts.'; status.className = 'error'; return; }
-      $('generate').disabled = true; status.textContent = 'Generating draft materials…';
+      $('generate').disabled = true; status.textContent = ''; $('loading-dots').classList.remove('hidden');
       try {
         const deadline = addDays(localDate(dateValue), 180), today = new Date(), ualdDeadline = displayDate(deadline), currentDate = displayDate(today);
         today.setHours(0, 0, 0, 0);
         const data = await requestDraft({ intake, attorneyNotes, today: currentDate, ualdDeadline });
-        chargeData = data.charge;
-        letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today };
-        $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden'); status.textContent = 'Draft materials generated.';
+        chargeData = enforceExactActDates(data.charge, intake);
+        letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today, employeeCountMissing: !hasStatedEmployeeCount(intake) };
+        $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden');
       } catch (error) { status.textContent = error.message; status.className = 'error'; }
-      finally { $('generate').disabled = false; }
+      finally { $('generate').disabled = false; $('loading-dots').classList.add('hidden'); }
     });
   </script>
 </body>
