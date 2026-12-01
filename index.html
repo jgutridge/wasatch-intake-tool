@@ -250,8 +250,18 @@
       page.drawLine({ start: { x: x - 2.5, y: y - 2.5 }, end: { x: x + 2.5, y: y + 2.5 }, thickness: 1, color });
       page.drawLine({ start: { x: x - 2.5, y: y + 2.5 }, end: { x: x + 2.5, y: y - 2.5 }, thickness: 1, color });
     }
+    function plainEnglishMissingMarkers(value) {
+      const names = {
+        'respondent telephone number': "employer's phone number", 'respondent phone number': "employer's phone number", 'respondent telephone': "employer's phone number",
+        'respondent address': "employer's mailing address", 'respondent mailing address': "employer's mailing address", 'county': 'county where the employer is located',
+        'home telephone number': "client's phone number", 'home telephone': "client's phone number", 'date of birth': "client's date of birth",
+        'charging party address': "client's mailing address", 'charging party name and honorific': "client's name", 'printed name': "client's name",
+        'latest date': 'exact date of most recent discriminatory act', 'cause status': 'basis for discrimination', 'continuing action status': 'whether discrimination is continuing'
+      };
+      return String(value || '[MISSING: needed information]').replace(/\[MISSING:\s*([^\]]+)\]/gi, (_, name) => `[MISSING: ${names[name.trim().toLowerCase()] || name.trim()}]`);
+    }
     function drawField(page, font, value, [x, y, left, right, originalSize], color) {
-      const text = String(value || '[MISSING: field]'); let size = originalSize;
+      const text = plainEnglishMissingMarkers(value); let size = originalSize;
       while (size > 4 && font.widthOfTextAtSize(text, size) > right - left) size -= 0.25;
       page.drawText(text, { x, y, size, font, color });
     }
@@ -266,7 +276,7 @@
     }
     function wrappedParticulars(font, particulars, size) {
       const lines = [];
-      for (const paragraph of String(particulars || '[MISSING: particulars]').split(/\n\s*\n/)) { lines.push(...wrapLine(font, paragraph, size, 556.4), ''); }
+      for (const paragraph of plainEnglishMissingMarkers(particulars || '[MISSING: particulars]').split(/\n\s*\n/)) { lines.push(...wrapLine(font, paragraph, size, 556.4), ''); }
       if (lines[lines.length - 1] === '') lines.pop(); return lines;
     }
     function drawLines(page, font, lines, x, y, size, lineHeight, color) {
