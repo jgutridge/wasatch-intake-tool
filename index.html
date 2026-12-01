@@ -50,8 +50,10 @@
     .letter-preview-close { position: absolute; z-index: 2; top: .9rem; right: 1rem; min-width: 2.25rem; margin: 0; padding: .3rem .55rem; font-size: 1.25rem; line-height: 1; }
     .letter-preview-link { display: inline-flex; align-items: center; gap: .35rem; margin: 1.25rem 0 0 1.35rem; padding: 0; color: #1d527c; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; }
     .letter-preview-link:hover { color: #163f61; background: transparent; border: 0; transform: none; }
-    #charge-preview { display: block; width: 100%; height: auto; }
-    #word-letter-preview { height: 100%; overflow: auto; padding: .5rem; box-sizing: border-box; background: #e7edf1; }
+    .preview-scroll { height: 100%; overflow: auto; padding: .5rem; box-sizing: border-box; background: #e7edf1; }
+    #charge-preview { display: block; width: 100%; height: auto; margin: 0 auto; }
+    #charge-preview.hidden, .preview-scroll.hidden { display: none; }
+    #word-letter-preview { }
     #word-letter-preview .docx-wrapper { background: #e7edf1; padding: 0; } #word-letter-preview .docx-wrapper > section.docx { max-width: 100%; margin: 0 auto 1rem; box-shadow: 0 2px 10px rgba(20, 40, 55, .2); }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
@@ -124,13 +126,14 @@
     </section>
   </main>
   <footer class="page-footer">© 2026 Wasatch Vale LLP</footer>
-  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><canvas id="charge-preview" class="hidden" aria-label="UALD Charge PDF preview"></canvas><div id="word-letter-preview" class="hidden"></div></dialog>
+  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><div id="charge-preview-container" class="preview-scroll hidden"><canvas id="charge-preview" aria-label="UALD Charge PDF preview"></canvas></div><div id="word-letter-preview" class="preview-scroll hidden"></div></dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="./vendor/docx.umd.js"></script>
   <script>window.docxGenerator = window.docx;</script>
   <script src="./vendor/jszip.min.js"></script>
   <script src="./vendor/docx-preview.js"></script>
+  <script>window.docxPreview = window.docx; window.docx = window.docxGenerator;</script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script>
@@ -457,16 +460,16 @@
     async function previewCharge() {
       if (!chargeData || !window.PDFLib || !window.pdfjsLib) return;
       try {
-        const canvas = $('charge-preview'); $('word-letter-preview').classList.add('hidden'); canvas.classList.remove('hidden'); $('letter-preview').showModal();
+        const canvas = $('charge-preview'), chargePreview = $('charge-preview-container'); $('word-letter-preview').classList.add('hidden'); chargePreview.classList.remove('hidden'); $('letter-preview').showModal();
         const pdf = await window.pdfjsLib.getDocument({ data: await (await makeChargePdf()).arrayBuffer() }).promise;
-        const page = await pdf.getPage(1), unscaled = page.getViewport({ scale: 1 }), availableWidth = $('letter-preview').clientWidth - 32, viewport = page.getViewport({ scale: availableWidth / unscaled.width });
+        const page = await pdf.getPage(1), unscaled = page.getViewport({ scale: 1 }), availableWidth = chargePreview.clientWidth - 16, viewport = page.getViewport({ scale: availableWidth / unscaled.width });
         canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height); await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       } catch (error) { console.error(error); }
     }
     async function previewLetter() {
-      if (!letterData || !window.docx || !window.docx.renderAsync) return;
-      const preview = $('word-letter-preview'); $('charge-preview').classList.add('hidden'); preview.classList.remove('hidden'); preview.innerHTML = ''; $('letter-preview').showModal();
-      try { await window.docx.renderAsync(await buildClientLetterDocx(), preview, null, { inWrapper: true, breakPages: true, renderHeaders: true, renderFooters: true, ignoreLastRenderedPageBreak: false }); } catch (error) { console.error(error); }
+      if (!letterData || !window.docxPreview || !window.docxPreview.renderAsync) return;
+      const preview = $('word-letter-preview'); $('charge-preview-container').classList.add('hidden'); preview.classList.remove('hidden'); preview.innerHTML = ''; $('letter-preview').showModal();
+      try { await window.docxPreview.renderAsync(await buildClientLetterDocx(), preview, null, { inWrapper: true, breakPages: true, renderHeaders: true, renderFooters: true, ignoreLastRenderedPageBreak: false }); } catch (error) { console.error(error); }
     }
     function closePreview() { $('letter-preview').close(); }
     function hideDraftOutputs() { calendarDeadline = null; chargeData = null; letterData = null; $('deadlines').classList.add('hidden'); $('charge-result').classList.add('hidden'); $('letter-result').classList.add('hidden'); }
