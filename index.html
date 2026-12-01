@@ -38,7 +38,7 @@
     .intake-options button { flex: 1; margin: 0; }
     .intake-options button[aria-pressed="true"] { color: #fff; background: #1d527c; border-color: #1d527c; }
     #upload-panel { margin: 0; }
-    .attorney-notes { margin-top: 1.6rem; } .attorney-notes h2 { margin-bottom: 1rem; }
+    .attorney-notes { margin-top: 1.6rem; }
     fieldset { border: 0; margin: 0; padding: 0; } legend { color: #263f56; font-size: .92rem; font-weight: 700; letter-spacing: .01em; margin: 0 0 .5rem; padding: 0; }
     .cause-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem .9rem; align-items: start; }
     .cause-grid label { display: flex; align-items: flex-start; gap: .5rem; margin: 0; color: #263f56; font-size: .92rem; font-weight: 500; line-height: 1.35; }
@@ -52,7 +52,7 @@
     #letter { max-height: calc(100vh - 9rem); margin: 0; overflow: auto; }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
-    .page-footer { margin: 2.5rem 0 0; color: #789; font-size: .78rem; text-align: center; }
+    .page-footer { margin: 1.25rem 0 0; color: #789; font-size: .78rem; text-align: center; }
   </style>
 </head>
 <body>
@@ -75,8 +75,7 @@
         </div>
       </div>
       <p id="file-status" class="helper hidden" aria-live="polite"></p>
-      <section class="attorney-notes" aria-labelledby="attorney-notes-heading">
-        <h2 id="attorney-notes-heading">Attorney Notes</h2>
+      <section class="attorney-notes">
         <fieldset>
           <legend>Cause of Discrimination Based On</legend>
           <div class="cause-grid">
@@ -487,6 +486,11 @@
       }
       return result;
     }
+    function normalizeClientNameFields(charge, honorific) {
+      const result = { ...charge }, fullName = String(result.printedName || '').trim();
+      if (honorific && fullName && !fullName.startsWith('[MISSING:')) result.chargingPartyNameAndHonorific = `${honorific} ${fullName}`;
+      return result;
+    }
     $('generate').addEventListener('click', async () => {
       const dateValue = $('adverse-date').value, pastedIntake = $('intake').value.trim(), selectedCauses = Array.from(document.querySelectorAll('input[name="causes"]:checked')).map((input) => input.value), honorific = $('honorific').value, attorneyNotes = `Causes: ${selectedCauses.join(', ')}\nHonorific: ${honorific}`, status = $('status'); status.className = '';
       if (!dateValue) { status.textContent = 'A date of adverse action is required before generating.'; status.className = 'error'; return; }
@@ -500,7 +504,7 @@
         const deadline = addDays(localDate(dateValue), 180), today = new Date(), ualdDeadline = displayDate(deadline), currentDate = displayDate(today);
         today.setHours(0, 0, 0, 0);
         const data = await requestDraft({ intake, attorneyNotes, today: currentDate, ualdDeadline });
-        chargeData = enforceExactActDates(data.charge, intake);
+        chargeData = normalizeClientNameFields(enforceExactActDates(data.charge, intake), honorific);
         letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today, employeeCountMissing: !hasStatedEmployeeCount(intake) };
         $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden');
       } catch (error) { status.textContent = error.message; status.className = 'error'; }
