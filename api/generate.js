@@ -14,7 +14,7 @@ For letterParts, return only the following AI-written parts as separate JSON fie
 - employer: the employer for the Re line and opening. Use a missing marker if needed.
 - greeting: exactly "Dear [Honorific] [Last Name]:" using the Honorific decision in attorney notes; if there is no honorific, exactly "Dear [First Name] [Last Name]:".
 - summary: two or three sentences beginning exactly "Based on your intake, we understand that," and stating the job, key events, and adverse action in date order. Do not write any dates; preserve the chronology without dates.
-- missingItems: one plain request for each item marked [MISSING] in the charge draft, without bullets. Return an empty array only when no charge item is marked missing.
+- missingItems: one plain, client-facing request for each item marked [MISSING] in the charge draft, without bullets. Never return internal field names, form labels, or legal conclusions. Return an empty array only when no charge item is marked missing.
 - signingAttorney: the signing attorney from the attorney notes, or [MISSING: signing attorney].`;
 
 const RESPONSE_SCHEMA = {
