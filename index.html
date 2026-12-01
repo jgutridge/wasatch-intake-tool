@@ -45,12 +45,13 @@
     .cause-grid input { width: auto; margin: .14rem 0 0; padding: 0; box-shadow: none; flex: 0 0 auto; }
     #honorific { margin-top: .5rem; }
     dialog { width: min(840px, calc(100% - 2rem)); max-width: 840px; max-height: calc(100vh - 2rem); margin: auto; padding: 1rem; border: 1px solid #c9d7e1; border-radius: 8px; box-shadow: 0 18px 54px rgba(24, 47, 68, .24); background: #fff; }
+    #letter-preview { width: min(1200px, calc(100% - 1rem)); max-width: 1200px; max-height: calc(100vh - 1rem); }
     dialog::backdrop { background: rgba(21, 39, 54, .52); }
     .letter-preview-close { display: block; margin: 0 0 .75rem auto; min-width: 2.25rem; padding: .3rem .55rem; font-size: 1.25rem; line-height: 1; }
     .letter-preview-link { display: inline-flex; align-items: center; gap: .35rem; margin: 1.25rem 0 0 1.35rem; padding: 0; color: #1d527c; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; }
     .letter-preview-link:hover { color: #163f61; background: transparent; border: 0; transform: none; }
     #letter { max-height: calc(100vh - 9rem); margin: 0; overflow: auto; }
-    #charge-preview { display: block; width: min(800px, calc(100vw - 4rem)); height: min(76vh, 920px); border: 0; }
+    #charge-preview { display: block; width: 100%; height: auto; }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
     .page-footer { margin: 1.25rem 0 0; color: #789; font-size: .78rem; text-align: center; }
@@ -61,14 +62,14 @@
     <a href="./" aria-label="Wasatch Vale LLP"><img class="logo" src="./Wasatch_Vale_LLP_Logo.png" alt="Wasatch Vale LLP"></a>
     <section class="card">
       <div class="intake-options" role="group" aria-label="Client Intake Method">
-        <button id="file-mode" class="secondary" type="button" aria-pressed="true">Upload Intake File (.DOCX or .PDF)</button>
+        <button id="file-mode" class="secondary" type="button" aria-pressed="true">Upload Intake File (DOCX or PDF)</button>
         <button id="paste-mode" class="secondary" type="button" aria-pressed="false">Paste Text</button>
       </div>
       <label for="adverse-date">Date of Most Recent Adverse Action</label>
       <input id="adverse-date" type="date" required>
       <textarea id="intake" class="hidden" aria-label="Client Intake Text" placeholder="Paste the client intake here..."></textarea>
       <div id="upload-panel">
-        <button id="upload-intake" class="secondary" type="button">Upload Intake File (.DOCX or .PDF)</button>
+        <button id="upload-intake" class="secondary" type="button">Upload Intake File (DOCX or PDF)</button>
         <input id="intake-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf" hidden>
         <div id="file-summary" class="file-summary hidden" aria-live="polite">
           <span id="file-summary-text"></span>
@@ -122,7 +123,7 @@
     </section>
   </main>
   <footer class="page-footer">© 2026 Wasatch Vale LLP</footer>
-  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre><iframe id="charge-preview" class="hidden" title="UALD Charge PDF preview"></iframe></dialog>
+  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre><canvas id="charge-preview" class="hidden" aria-label="UALD Charge PDF preview"></canvas></dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="./vendor/docx.umd.js"></script>
@@ -153,7 +154,6 @@
     let intakeFileName = '';
     let intakeExtractionError = false;
     let intakeExtracting = false;
-    let chargePreviewUrl = '';
 
     if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
@@ -280,6 +280,11 @@
       while (size > 4 && font.widthOfTextAtSize(text, size) > right - left) size -= 0.25;
       page.drawText(text, { x, y, size, font, color });
     }
+    function formatChargeDate(value) {
+      const parts = statedDateParts(value); if (!parts) return value;
+      return `${String(parts.month).padStart(2, '0')}/${String(parts.day).padStart(2, '0')}/${parts.year}`;
+    }
+    function quoteEndedSentences(value) { return String(value || '').replace(/([”"])\./g, '$1'); }
     function wrapLine(font, text, size, maxWidth) {
       const words = text.trim().split(/\s+/).filter(Boolean); if (!words.length) return [''];
       const lines = []; let line = '';
@@ -422,10 +427,10 @@
       const response = await fetch(FORM_URL); if (!response.ok) throw new Error('Unable to load the blank UALD Charge form.');
       const { PDFDocument, StandardFonts, rgb } = window.PDFLib; const pdfDoc = await PDFDocument.load(await response.arrayBuffer());
       const font = await pdfDoc.embedFont(StandardFonts.Helvetica); const page = pdfDoc.getPages()[0]; const black = rgb(0, 0, 0);
-      for (const [key, field] of Object.entries(TEXT_FIELDS)) if (key !== 'ualdNumber' && key !== 'eeocNumber') drawField(page, font, chargeData[key], field, black);
+      for (const [key, field] of Object.entries(TEXT_FIELDS)) if (key !== 'ualdNumber' && key !== 'eeocNumber') drawField(page, font, ['dateOfBirth', 'earliestDate', 'latestDate'].includes(key) ? formatChargeDate(chargeData[key]) : chargeData[key], field, black);
       for (const cause of chargeData.selectedCauses || []) if (CAUSE_CENTERS[cause]) drawX(page, CAUSE_CENTERS[cause], black);
       if (chargeData.continuingAction) drawX(page, [398, 544.75], black);
-      drawParticulars(pdfDoc, page, font, chargeData.particulars, black);
+      drawParticulars(pdfDoc, page, font, quoteEndedSentences(chargeData.particulars), black);
       return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
     }
     async function downloadCharge() {
@@ -438,15 +443,16 @@
       finally { $('download-charge').disabled = false; }
     }
     async function previewCharge() {
-      if (!chargeData || !window.PDFLib) return;
+      if (!chargeData || !window.PDFLib || !window.pdfjsLib) return;
       try {
-        if (chargePreviewUrl) URL.revokeObjectURL(chargePreviewUrl);
-        chargePreviewUrl = URL.createObjectURL(await makeChargePdf());
-        $('letter').classList.add('hidden'); $('charge-preview').src = chargePreviewUrl; $('charge-preview').classList.remove('hidden'); $('letter-preview').showModal();
+        const canvas = $('charge-preview'); $('letter').classList.add('hidden'); canvas.classList.remove('hidden'); $('letter-preview').showModal();
+        const pdf = await window.pdfjsLib.getDocument({ data: await (await makeChargePdf()).arrayBuffer() }).promise;
+        const page = await pdf.getPage(1), unscaled = page.getViewport({ scale: 1 }), availableWidth = $('letter-preview').clientWidth - 32, viewport = page.getViewport({ scale: availableWidth / unscaled.width });
+        canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height); await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       } catch (error) { console.error(error); }
     }
     function previewLetter() { $('charge-preview').classList.add('hidden'); $('letter').classList.remove('hidden'); $('letter-preview').showModal(); }
-    function closePreview() { $('letter-preview').close(); $('charge-preview').src = ''; if (chargePreviewUrl) { URL.revokeObjectURL(chargePreviewUrl); chargePreviewUrl = ''; } }
+    function closePreview() { $('letter-preview').close(); }
     function hideDraftOutputs() { calendarDeadline = null; chargeData = null; letterData = null; $('deadlines').classList.add('hidden'); $('charge-result').classList.add('hidden'); $('letter-result').classList.add('hidden'); }
     $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge); $('download-letter').addEventListener('click', downloadClientLetter);
     $('preview-charge').addEventListener('click', previewCharge); $('preview-letter').addEventListener('click', previewLetter); $('close-letter-preview').addEventListener('click', closePreview);
@@ -516,12 +522,13 @@
       if (intakeMode === 'upload' && intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file.'; status.className = 'error'; return; }
       const intake = intakeMode === 'upload' ? intakeFileText : pastedIntake;
       if (!intake) { status.textContent = intakeMode === 'upload' ? 'Upload an intake before generating drafts.' : 'Paste an intake before generating drafts.'; status.className = 'error'; return; }
+      const deadline = addDays(localDate(dateValue), 180), today = new Date(); today.setHours(0, 0, 0, 0);
+      if (deadline < today) { hideDraftOutputs(); status.textContent = 'Deadline to file with the UALD has passed. Please consult with an attorney at Wasatch Vale LLP.'; status.className = 'error'; return; }
       hideDraftOutputs(); $('generate').disabled = true; status.textContent = ''; $('loading-dots').classList.remove('hidden');
       try {
-        const deadline = addDays(localDate(dateValue), 180), today = new Date(), ualdDeadline = displayDate(deadline), currentDate = displayDate(today);
-        today.setHours(0, 0, 0, 0);
+        const ualdDeadline = displayDate(deadline), currentDate = displayDate(today);
         const data = await requestDraft({ intake, attorneyNotes, today: currentDate, ualdDeadline });
-        if (!data.employmentMatter) { status.textContent = 'This intake does not describe an employment matter. No drafts were generated.'; status.className = 'error'; return; }
+        if (!data.employmentMatter) { status.textContent = 'Intake does not describe an employment matter. Please consult with an attorney at Wasatch Vale LLP.'; status.className = 'error'; return; }
         showDeadline(dateValue);
         chargeData = normalizeClientNameFields(enforceExactActDates(data.charge, intake), honorific);
         letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today, employeeCountMissing: !hasStatedEmployeeCount(intake) };
