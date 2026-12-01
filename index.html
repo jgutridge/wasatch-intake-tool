@@ -12,9 +12,9 @@
     h2 { margin: 0 0 1.1rem; color: #173b5c; font-size: 1.2rem; letter-spacing: .01em; }
     .card { background: #fff; border: 1px solid #d6e0e8; border-radius: 12px; box-shadow: 0 10px 28px rgba(26, 54, 81, .08); padding: 1.65rem; margin-top: 1.25rem; }
     label { display: block; color: #263f56; font-size: .92rem; font-weight: 700; letter-spacing: .01em; margin: 1.25rem 0 .5rem; }
-    textarea, input { box-sizing: border-box; width: 100%; color: #172b3f; background: #fff; font: inherit; padding: .78rem .85rem; border: 1px solid #aebdca; border-radius: 7px; box-shadow: inset 0 1px 2px rgba(15, 40, 60, .03); transition: border-color .15s ease, box-shadow .15s ease; }
-    textarea:focus, input:focus { outline: 0; border-color: #32658e; box-shadow: 0 0 0 3px rgba(50, 101, 142, .14); }
-    textarea { min-height: 190px; resize: vertical; } #attorney-notes { min-height: 130px; }
+    textarea, input, select { box-sizing: border-box; width: 100%; color: #172b3f; background: #fff; font: inherit; padding: .78rem .85rem; border: 1px solid #aebdca; border-radius: 7px; box-shadow: inset 0 1px 2px rgba(15, 40, 60, .03); transition: border-color .15s ease, box-shadow .15s ease; }
+    textarea:focus, input:focus, select:focus { outline: 0; border-color: #32658e; box-shadow: 0 0 0 3px rgba(50, 101, 142, .14); }
+    textarea { min-height: 190px; resize: vertical; }
     button { cursor: pointer; margin-top: 1.25rem; padding: .72rem 1.1rem; font: inherit; font-size: .94rem; font-weight: 700; color: #fff; background: #1d527c; border: 1px solid #1d527c; border-radius: 7px; box-shadow: 0 1px 2px rgba(15, 40, 60, .14); transition: background .15s ease, border-color .15s ease, transform .15s ease; }
     button:hover { background: #163f61; border-color: #163f61; transform: translateY(-1px); } button:disabled { opacity: .6; cursor: wait; transform: none; }
     .secondary { color: #27445d; background: #f3f7fa; border-color: #b9c9d6; box-shadow: none; } .secondary:hover { color: #173b5c; background: #e5eef4; border-color: #91aabd; }
@@ -31,6 +31,12 @@
     .intake-options button { flex: 1; margin: 0; }
     .intake-options button[aria-pressed="true"] { color: #fff; background: #1d527c; border-color: #1d527c; }
     #upload-panel { margin: 0; }
+    .attorney-notes { margin-top: 1.6rem; } .attorney-notes h2 { margin-bottom: 1rem; }
+    fieldset { border: 0; margin: 0; padding: 0; } legend { color: #263f56; font-size: .92rem; font-weight: 700; letter-spacing: .01em; margin: 0 0 .5rem; padding: 0; }
+    .cause-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .55rem .9rem; }
+    .cause-grid label { display: flex; align-items: center; gap: .5rem; margin: 0; color: #263f56; font-size: .92rem; font-weight: 500; }
+    .cause-grid input { width: auto; margin: 0; padding: 0; box-shadow: none; }
+    #honorific { margin-top: .5rem; }
     .hidden { display: none; }
   </style>
 </head>
@@ -54,8 +60,27 @@
         </div>
       </div>
       <p id="file-status" class="helper hidden" aria-live="polite"></p>
-      <label for="attorney-notes">Attorney Notes or Answers</label>
-      <textarea id="attorney-notes" placeholder="Causes:&#10;Honorific:&#10;Representation:&#10;Signing Attorney:"></textarea>
+      <section class="attorney-notes" aria-labelledby="attorney-notes-heading">
+        <h2 id="attorney-notes-heading">Attorney Notes</h2>
+        <fieldset>
+          <legend>Causes</legend>
+          <div class="cause-grid">
+            <label><input type="checkbox" name="causes" value="Race">Race</label>
+            <label><input type="checkbox" name="causes" value="Color">Color</label>
+            <label><input type="checkbox" name="causes" value="Sex">Sex</label>
+            <label><input type="checkbox" name="causes" value="Religion">Religion</label>
+            <label><input type="checkbox" name="causes" value="National Origin">National Origin</label>
+            <label><input type="checkbox" name="causes" value="Retaliation">Retaliation</label>
+            <label><input type="checkbox" name="causes" value="Age">Age</label>
+            <label><input type="checkbox" name="causes" value="Disability">Disability</label>
+            <label><input type="checkbox" name="causes" value="Gender Identity">Gender Identity</label>
+            <label><input type="checkbox" name="causes" value="Sexual Orientation">Sexual Orientation</label>
+            <label><input type="checkbox" name="causes" value="Religious Liberty Protection">Religious Liberty Protection</label>
+          </div>
+        </fieldset>
+        <label for="honorific">Honorific</label>
+        <select id="honorific"><option value=""></option><option value="Mr.">Mr.</option><option value="Ms.">Ms.</option><option value="Mx.">Mx.</option><option value="Dr.">Dr.</option></select>
+      </section>
       <button id="generate" type="button">Generate</button>
       <p id="status" role="alert" aria-live="polite"></p>
     </section>
@@ -252,14 +277,9 @@
         const count = 62; drawLines(exhibit, font, remaining.slice(0, count), 40, 720, 9, 11, color); remaining = remaining.slice(count);
       }
     }
-    function representationText(notes) {
-      return /^\s*Representation\s*:\s*Yes\s*$/im.test(notes)
-        ? 'We are glad to represent you in this matter under the terms of your engagement agreement.'
-        : 'Please note that this letter does not mean that Wasatch Vale LLP represents you. We will represent you only after we both sign an engagement agreement.';
-    }
     function clientLetter() {
       if (!letterData) return null;
-      const { parts, today, deadline, deadlinePassed, attorneyNotes } = letterData;
+      const { parts, today, deadline, deadlinePassed } = letterData;
       const deadlineText = deadlinePassed
         ? `Important deadline: Based on the date in your intake, the deadline to file a charge with the Utah Antidiscrimination and Labor Division (UALD) was ${deadline}. An attorney will review your options with you.`
         : `Important deadline: Your charge must be filed with the Utah Antidiscrimination and Labor Division (UALD) by ${deadline}. Please send us the information below as soon as possible so we can meet this deadline.`;
@@ -279,15 +299,14 @@
         parts.clientAddressBlock,
         `Re: Your Employment with ${parts.employer}`,
         parts.greeting,
-        `Thank you for contacting Wasatch Vale LLP about your employment with ${parts.employer}. We have reviewed the information you provided.`,
+        `Thank you for choosing Wasatch Vale LLP to represent you regarding your employment with ${parts.employer}. We have reviewed the information you provided.`,
         parts.summary,
         'If anything in this summary is wrong or incomplete, please let us know.',
         deadlineText,
         'Here is what happens next. An attorney will review your information, and we will prepare a charge for you to review. Once you approve it, you will need to sign the charge in front of a notary, so please bring a photo ID, such as a driver\'s license. After the signed charge is filed, UALD also files it with the federal Equal Employment Opportunity Commission (EEOC). UALD will then mail a copy of the charge to you and to your former employer, along with information about its voluntary mediation program. If the matter is not resolved through mediation, UALD will investigate.',
         `To prepare your charge, please send us copies of the following and keep the originals:\n\n${requestedItems.map((item) => `- ${item}`).join('\n')}`,
         'In the meantime, please keep all documents, emails, and text messages related to your job, and do not delete anything. Let us know right away if your address or phone number changes. We also recommend that you not post about your former job or this matter on social media.',
-        representationText(attorneyNotes),
-        `If you have any questions, please call us at (801) 555-0142.\n\nSincerely,\n\nWASATCH VALE LLP\n\n\n\n${parts.signingAttorney}`
+        'If you have any questions, please call us at (801) 555-0142.\n\nSincerely,\n\nWASATCH VALE LLP\n\n\n\n'
       ].join('\n\n');
       return { deadlineText, preview, requestedItems };
     }
@@ -334,7 +353,7 @@
           ...letterData.parts.clientAddressBlock.split('\n').map((line) => docParagraph(docx, line, { spacing: { line: 240, after: 0 } })),
           docParagraph(docx, `Re: Your Employment with ${letterData.parts.employer}`, { children: [new TextRun({ text: `Re: Your Employment with ${letterData.parts.employer}`, bold: true, italics: true })] }),
           docParagraph(docx, letterData.parts.greeting),
-          docParagraph(docx, `Thank you for contacting Wasatch Vale LLP about your employment with ${letterData.parts.employer}. We have reviewed the information you provided.`),
+          docParagraph(docx, `Thank you for choosing Wasatch Vale LLP to represent you regarding your employment with ${letterData.parts.employer}. We have reviewed the information you provided.`),
           docParagraph(docx, letterData.parts.summary),
           docParagraph(docx, 'If anything in this summary is wrong or incomplete, please let us know.'),
           new Paragraph({ children: [new TextRun({ text: 'Important deadline:', bold: true }), new TextRun({ text: ` ${letter.deadlineText.replace(/^Important deadline:\s*/, '')}` })], spacing: { line: 240, after: 240 } }),
@@ -342,11 +361,9 @@
           docParagraph(docx, 'To prepare your charge, please send us copies of the following and keep the originals:'),
           ...letter.requestedItems.map((item) => new Paragraph({ text: item, bullet: { level: 0 }, spacing: { line: 240, after: 0 } })),
           docParagraph(docx, 'In the meantime, please keep all documents, emails, and text messages related to your job, and do not delete anything. Let us know right away if your address or phone number changes. We also recommend that you not post about your former job or this matter on social media.'),
-          docParagraph(docx, representationText(letterData.attorneyNotes)),
           docParagraph(docx, 'If you have any questions, please call us at (801) 555-0142.'),
-          new Paragraph({ text: 'Sincerely,', indent: { left: 4680 }, spacing: { line: 240, after: 960 } }),
-          new Paragraph({ text: 'WASATCH VALE LLP', indent: { left: 4680 }, spacing: { line: 240, after: 720 } }),
-          new Paragraph({ text: letterData.parts.signingAttorney, indent: { left: 4680 }, spacing: { line: 240, after: 0 } })
+          new Paragraph({ text: 'Sincerely,', indent: { left: 4680 }, spacing: { line: 240, after: 240 } }),
+          new Paragraph({ text: 'WASATCH VALE LLP', indent: { left: 4680 }, spacing: { line: 240, after: 1440 } })
         ];
         const doc = new Document({ creator: 'Wasatch Vale LLP', styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 240, after: 240 } } } } }, sections: [{ properties: { page: { width: 12240, height: 15840, margin: { top: 1800, right: 1440, bottom: 1800, left: 1440, header: 620, footer: 500 } } }, headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: logoData, transformation: { width: 360, height: 52 }, type: 'png' })] })] }) }, footers: { default: footer }, children }] });
         const lastName = String(chargeData?.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING';
@@ -378,7 +395,7 @@
     $('intake-file').addEventListener('change', uploadIntakeFile);
     $('remove-file').addEventListener('click', removeIntakeFile);
     $('generate').addEventListener('click', async () => {
-      const dateValue = $('adverse-date').value, pastedIntake = $('intake').value.trim(), attorneyNotes = $('attorney-notes').value.trim(), status = $('status'); status.className = '';
+      const dateValue = $('adverse-date').value, pastedIntake = $('intake').value.trim(), selectedCauses = Array.from(document.querySelectorAll('input[name="causes"]:checked')).map((input) => input.value), honorific = $('honorific').value, attorneyNotes = `Causes: ${selectedCauses.join(', ')}\nHonorific: ${honorific}`, status = $('status'); status.className = '';
       if (!dateValue) { status.textContent = 'A date of adverse action is required before generating.'; status.className = 'error'; return; }
       showDeadline(dateValue);
       if (intakeExtracting) { status.textContent = 'Wait for intake-file text extraction to finish before generating.'; status.className = 'error'; return; }
@@ -392,7 +409,7 @@
         const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intake, attorneyNotes, today: currentDate, ualdDeadline }) });
         const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Unable to generate draft materials.');
         chargeData = data.charge;
-        letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today, attorneyNotes };
+        letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today };
         $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden'); status.textContent = 'Draft materials generated.';
       } catch (error) { status.textContent = error.message; status.className = 'error'; }
       finally { $('generate').disabled = false; }
