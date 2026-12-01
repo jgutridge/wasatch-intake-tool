@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wasatch Vale LLP | Intake Drafting</title>
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <style>
     :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #172b3f; background: #fff; }
     body { margin: 0; background: #fff; }
@@ -26,7 +29,7 @@
     #status { min-height: 1.4rem; margin: 1.15rem 0 0; } .error { color: #a61b1b; font-weight: 650; }
     .deadline { padding: .9rem 1rem; background: #f1f6f9; border: 1px solid #d5e2eb; border-radius: 7px; margin-top: .6rem; } .passed { color: #a61b1b; font-weight: 700; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #243f57; font: inherit; line-height: 1.6; background: #f7fafc; border: 1px solid #dce6ed; border-left: 4px solid #1d527c; border-radius: 0 7px 7px 0; padding: 1.1rem; }
-    .notice { margin: 1rem 0 0; padding: .8rem .9rem; color: #765111; border-left: 4px solid #b66a00; background: #fff7e8; font-weight: 700; }
+    .quiet-note { margin: .75rem 0 0; color: #607386; font-size: .88rem; }
     .intake-options { display: flex; gap: .65rem; margin: 0 0 1.25rem; }
     .intake-options button { flex: 1; margin: 0; }
     .intake-options button[aria-pressed="true"] { color: #fff; background: #1d527c; border-color: #1d527c; }
@@ -40,6 +43,8 @@
     dialog { width: min(840px, calc(100% - 2rem)); max-width: 840px; max-height: calc(100vh - 2rem); margin: auto; padding: 1rem; border: 1px solid #c9d7e1; border-radius: 8px; box-shadow: 0 18px 54px rgba(24, 47, 68, .24); background: #fff; }
     dialog::backdrop { background: rgba(21, 39, 54, .52); }
     .letter-preview-close { display: block; margin: 0 0 .75rem auto; min-width: 2.25rem; padding: .3rem .55rem; font-size: 1.25rem; line-height: 1; }
+    .letter-preview-link { display: inline-flex; align-items: center; gap: .35rem; margin: 1.25rem 0 0; padding: 0; color: #1d527c; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-decoration: underline; text-underline-offset: .15em; }
+    .letter-preview-link:hover { color: #163f61; background: transparent; border: 0; transform: none; }
     #letter { max-height: calc(100vh - 9rem); margin: 0; overflow: auto; }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
@@ -47,16 +52,16 @@
 </head>
 <body>
   <main>
-    <img class="logo" src="./Wasatch_Vale_LLP_Logo.png" alt="Wasatch Vale LLP">
+    <a href="./" aria-label="Wasatch Vale LLP"><img class="logo" src="./Wasatch_Vale_LLP_Logo.png" alt="Wasatch Vale LLP"></a>
     <section class="card">
       <div class="intake-options" role="group" aria-label="Client Intake Method">
-        <button id="paste-mode" class="secondary" type="button" aria-pressed="true">Paste Text</button>
-        <button id="file-mode" class="secondary" type="button" aria-pressed="false">Upload Intake File (.DOCX or .PDF)</button>
+        <button id="file-mode" class="secondary" type="button" aria-pressed="true">Upload Intake File (.DOCX or .PDF)</button>
+        <button id="paste-mode" class="secondary" type="button" aria-pressed="false">Paste Text</button>
       </div>
       <label for="adverse-date">Date of Most Recent Adverse Action</label>
       <input id="adverse-date" type="date" required>
-      <textarea id="intake" aria-label="Client Intake Text" placeholder="Paste the client intake here..."></textarea>
-      <div id="upload-panel" class="hidden">
+      <textarea id="intake" class="hidden" aria-label="Client Intake Text" placeholder="Paste the client intake here..."></textarea>
+      <div id="upload-panel">
         <button id="upload-intake" class="secondary" type="button">Upload Intake File (.DOCX or .PDF)</button>
         <input id="intake-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf" hidden>
         <div id="file-summary" class="file-summary hidden" aria-live="polite">
@@ -68,7 +73,7 @@
       <section class="attorney-notes" aria-labelledby="attorney-notes-heading">
         <h2 id="attorney-notes-heading">Attorney Notes</h2>
         <fieldset>
-          <legend>Causes</legend>
+          <legend>Cause of Discrimination Based On</legend>
           <div class="cause-grid">
             <label><input type="checkbox" name="causes" value="Race"><span>Race</span></label>
             <label><input type="checkbox" name="causes" value="Color"><span>Color</span></label>
@@ -98,14 +103,14 @@
 
     <section id="charge-result" class="card hidden">
       <h2>UALD Charge Draft</h2>
-      <p class="notice">Attorney review is required.</p>
       <button id="download-charge" type="button">Download UALD Charge PDF</button>
+      <p class="quiet-note">Reminder: Attorney review is required.</p>
     </section>
 
     <section id="letter-result" class="card hidden">
       <h2>Client Next-Steps Letter</h2>
-      <button id="preview-letter" class="secondary" type="button">Preview Client Letter</button>
       <button id="download-letter" type="button">Download Client Letter</button>
+      <button id="preview-letter" class="letter-preview-link" type="button"><span aria-hidden="true">🔍</span> Preview Client Letter</button>
     </section>
   </main>
   <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre></dialog>
@@ -134,7 +139,7 @@
     let calendarDeadline = null;
     let chargeData = null;
     let letterData = null;
-    let intakeMode = 'paste';
+    let intakeMode = 'upload';
     let intakeFileText = '';
     let intakeFileName = '';
     let intakeExtractionError = false;
@@ -344,7 +349,7 @@
     }
     async function downloadClientLetter() {
       if (!letterData || !window.docx) return;
-      const status = $('status'); $('download-letter').disabled = true;
+      $('download-letter').disabled = true;
       try {
         const docx = window.docx, letter = clientLetter();
         const logoResponse = await fetch('./Wasatch_Vale_LLP_Logo.png');
@@ -393,12 +398,12 @@
         const doc = new Document({ creator: 'Wasatch Vale LLP', styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 240, after: 240 } } } } }, sections: [{ properties: { page: { width: 12240, height: 15840, margin: { top: 1980, right: 1440, bottom: 2520, left: 1440, header: 720, footer: 500 } } }, headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: logoData, transformation: { width: 360, height: 52 }, type: 'png' })] })] }) }, footers: { default: footer }, children }] });
         const lastName = String(chargeData?.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING';
         downloadBlob(await Packer.toBlob(doc), `${lastName}_Client Letter_[Draft].docx`);
-      } catch (error) { status.textContent = error.message || 'Unable to create the Client Letter.'; status.className = 'error'; }
+      } catch (error) { console.error(error); }
       finally { $('download-letter').disabled = false; }
     }
     async function downloadCharge() {
       if (!chargeData || !window.PDFLib) return;
-      const status = $('status'); $('download-charge').disabled = true; status.className = ''; status.textContent = 'Preparing UALD Charge PDF…';
+      $('download-charge').disabled = true;
       try {
         const response = await fetch(FORM_URL); if (!response.ok) throw new Error('Unable to load the blank UALD Charge form.');
         const { PDFDocument, StandardFonts, rgb } = window.PDFLib; const pdfDoc = await PDFDocument.load(await response.arrayBuffer());
@@ -409,8 +414,7 @@
         drawParticulars(pdfDoc, page, font, chargeData.particulars, black);
         const lastName = String(chargeData.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING';
         downloadBlob(new Blob([await pdfDoc.save()], { type: 'application/pdf' }), `${lastName}_UALD Charge_[Draft].pdf`);
-        status.textContent = 'UALD Charge PDF downloaded.';
-      } catch (error) { status.textContent = error.message || 'Unable to create the UALD Charge PDF.'; status.className = 'error'; }
+      } catch (error) { console.error(error); }
       finally { $('download-charge').disabled = false; }
     }
     $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge); $('download-letter').addEventListener('click', downloadClientLetter);
@@ -420,6 +424,18 @@
     $('upload-intake').addEventListener('click', () => $('intake-file').click());
     $('intake-file').addEventListener('change', uploadIntakeFile);
     $('remove-file').addEventListener('click', removeIntakeFile);
+    async function requestDraft(payload) {
+      let lastError;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Unable to generate draft materials.');
+          return data;
+        } catch (error) { lastError = error; }
+      }
+      throw lastError;
+    }
     $('generate').addEventListener('click', async () => {
       const dateValue = $('adverse-date').value, pastedIntake = $('intake').value.trim(), selectedCauses = Array.from(document.querySelectorAll('input[name="causes"]:checked')).map((input) => input.value), honorific = $('honorific').value, attorneyNotes = `Causes: ${selectedCauses.join(', ')}\nHonorific: ${honorific}`, status = $('status'); status.className = '';
       if (!dateValue) { status.textContent = 'A date of adverse action is required before generating.'; status.className = 'error'; return; }
@@ -432,8 +448,7 @@
       try {
         const deadline = addDays(localDate(dateValue), 180), today = new Date(), ualdDeadline = displayDate(deadline), currentDate = displayDate(today);
         today.setHours(0, 0, 0, 0);
-        const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intake, attorneyNotes, today: currentDate, ualdDeadline }) });
-        const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Unable to generate draft materials.');
+        const data = await requestDraft({ intake, attorneyNotes, today: currentDate, ualdDeadline });
         chargeData = data.charge;
         letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today };
         $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden'); status.textContent = 'Draft materials generated.';
