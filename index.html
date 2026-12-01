@@ -45,15 +45,14 @@
     .cause-grid input { width: auto; margin: .14rem 0 0; padding: 0; box-shadow: none; flex: 0 0 auto; }
     #honorific { margin-top: .5rem; }
     dialog { width: min(840px, calc(100% - 2rem)); max-width: 840px; max-height: calc(100vh - 2rem); margin: auto; padding: 1rem; border: 1px solid #c9d7e1; border-radius: 8px; box-shadow: 0 18px 54px rgba(24, 47, 68, .24); background: #fff; }
-    #letter-preview { width: calc(100% - 1rem); max-width: none; height: calc(100vh - 1rem); max-height: none; }
+    #letter-preview { position: relative; width: calc(100% - 1rem); max-width: none; height: calc(100vh - 1rem); max-height: none; box-sizing: border-box; overflow: hidden; padding: 3.75rem 1rem 1rem; }
     dialog::backdrop { background: rgba(21, 39, 54, .52); }
-    .letter-preview-close { display: block; margin: 0 0 .75rem auto; min-width: 2.25rem; padding: .3rem .55rem; font-size: 1.25rem; line-height: 1; }
+    .letter-preview-close { position: absolute; z-index: 2; top: .9rem; right: 1rem; min-width: 2.25rem; margin: 0; padding: .3rem .55rem; font-size: 1.25rem; line-height: 1; }
     .letter-preview-link { display: inline-flex; align-items: center; gap: .35rem; margin: 1.25rem 0 0 1.35rem; padding: 0; color: #1d527c; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; }
     .letter-preview-link:hover { color: #163f61; background: transparent; border: 0; transform: none; }
-    #letter { max-height: calc(100vh - 5rem); margin: 0; overflow: auto; }
     #charge-preview { display: block; width: 100%; height: auto; }
-    #word-letter-preview { height: calc(100vh - 5rem); overflow: auto; padding: .5rem; background: #e7edf1; }
-    .letter-pdf-page { display: block; width: min(100%, 760px); height: auto; margin: 0 auto 1rem; background: #fff; box-shadow: 0 2px 10px rgba(20, 40, 55, .2); }
+    #word-letter-preview { height: 100%; overflow: auto; padding: .5rem; box-sizing: border-box; background: #e7edf1; }
+    #word-letter-preview .docx-wrapper { background: #e7edf1; padding: 0; } #word-letter-preview .docx-wrapper > section.docx { max-width: 100%; margin: 0 auto 1rem; box-shadow: 0 2px 10px rgba(20, 40, 55, .2); }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
     .page-footer { margin: 1.25rem 0 0; color: #789; font-size: .78rem; text-align: center; }
@@ -125,10 +124,13 @@
     </section>
   </main>
   <footer class="page-footer">© 2026 Wasatch Vale LLP</footer>
-  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre><canvas id="charge-preview" class="hidden" aria-label="UALD Charge PDF preview"></canvas><div id="word-letter-preview" class="hidden"></div></dialog>
+  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><canvas id="charge-preview" class="hidden" aria-label="UALD Charge PDF preview"></canvas><div id="word-letter-preview" class="hidden"></div></dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="./vendor/docx.umd.js"></script>
+  <script>window.docxGenerator = window.docx;</script>
+  <script src="./vendor/jszip.min.js"></script>
+  <script src="./vendor/docx-preview.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script>
@@ -161,6 +163,13 @@
 
     function localDate(value) { const [year, month, day] = value.split('-').map(Number); return new Date(year, month - 1, day); }
     function addDays(date, days) { const result = new Date(date); result.setDate(result.getDate() + days); return result; }
+    function nthWeekday(year, month, weekday, count) { const date = new Date(year, month, 1); date.setDate(1 + ((weekday - date.getDay() + 7) % 7) + (count - 1) * 7); return date; }
+    function lastWeekday(year, month, weekday) { const date = new Date(year, month + 1, 0); date.setDate(date.getDate() - ((date.getDay() - weekday + 7) % 7)); return date; }
+    function easter(year) { const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), month = Math.floor((h + l - 7 * m + 114) / 31) - 1, day = (h + l - 7 * m + 114) % 31 + 1; return new Date(year, month, day); }
+    function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+    function observedFixed(year, month, day) { const date = new Date(year, month, day); if (date.getDay() === 6) date.setDate(date.getDate() - 1); if (date.getDay() === 0) date.setDate(date.getDate() + 1); return date; }
+    function holidayReason(date) { const year = date.getFullYear(), holidays = [[0,1],[5,19],[6,4],[6,24],[10,11],[11,25]].map(([month, day]) => observedFixed(year, month, day)); holidays.push(observedFixed(year + 1, 0, 1), nthWeekday(year,0,1,3), nthWeekday(year,1,1,3), lastWeekday(year,4,1), nthWeekday(year,8,1,1), nthWeekday(year,9,1,2), nthWeekday(year,10,4,4)); const goodFriday = easter(year); goodFriday.setDate(goodFriday.getDate() - 2); holidays.push(goodFriday); return holidays.some((holiday) => sameDay(date, holiday)); }
+    function adjustedDeadline(date) { const original = addDays(date, 180); const deadline = new Date(original); let reason = ''; while (deadline.getDay() === 0 || deadline.getDay() === 6 || holidayReason(deadline)) { if (!reason) reason = deadline.getDay() === 0 || deadline.getDay() === 6 ? 'it falls on a weekend' : 'it is a legal holiday'; deadline.setDate(deadline.getDate() + 1); } return { date: deadline, original, reason }; }
     function displayDate(date) { return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'long', day: 'numeric' }).format(date); }
     function icsDate(date) { return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`; }
     function escapeIcs(text) { return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
@@ -251,8 +260,9 @@
       }
     }
     function showDeadline(dateValue) {
-      const deadline = addDays(localDate(dateValue), 180); const today = new Date(); today.setHours(0, 0, 0, 0);
-      $('uald-deadline').innerHTML = `Utah UALD (180 days): <strong>${displayDate(deadline)}</strong>${deadline < today ? ' <span class="passed">(deadline has passed)</span>' : ''}`;
+      const info = adjustedDeadline(localDate(dateValue)), deadline = info.date; const today = new Date(); today.setHours(0, 0, 0, 0);
+      const moved = info.reason ? `<p class="quiet-note">Moved from ${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: '2-digit', day: '2-digit', year: 'numeric' }).format(info.original)}, because ${info.reason}.</p>` : '';
+      $('uald-deadline').innerHTML = `Utah UALD (180 days): <strong>${displayDate(deadline)}</strong>${moved}`;
       $('deadlines').classList.remove('hidden'); calendarDeadline = deadline;
     }
     function makeCalendar() {
@@ -371,11 +381,9 @@
     function footerParagraph(docx, text, alignment, options = {}) {
       return new docx.Paragraph({ alignment, spacing: { after: 0, line: 180 }, children: [new docx.TextRun({ text, font: 'Arial', size: 15, color: '4A5568', ...options })] });
     }
-    async function downloadClientLetter() {
-      if (!letterData || !window.docx) return;
-      $('download-letter').disabled = true;
-      try {
-        const docx = window.docx, letter = clientLetter();
+    async function buildClientLetterDocx() {
+      if (!letterData || !window.docxGenerator) throw new Error('DOCX generation is unavailable.');
+        const docx = window.docxGenerator, letter = clientLetter();
         const logoResponse = await fetch('./Wasatch_Vale_LLP_Logo.png');
         if (!logoResponse.ok) throw new Error('Unable to load the letterhead logo.');
         const logoData = await logoResponse.arrayBuffer();
@@ -420,9 +428,11 @@
           new Paragraph({ text: 'WASATCH VALE LLP', indent: { left: 4680 }, spacing: { line: 240, after: 1440 } })
         ];
         const doc = new Document({ creator: 'Wasatch Vale LLP', styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 240, after: 240 } } } } }, sections: [{ properties: { page: { width: 12240, height: 15840, margin: { top: 1980, right: 1440, bottom: 2520, left: 1440, header: 720, footer: 500 } } }, headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: logoData, transformation: { width: 360, height: 52 }, type: 'png' })] })] }) }, footers: { default: footer }, children }] });
-        const lastName = String(chargeData?.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING';
-        downloadBlob(await Packer.toBlob(doc), `${lastName}_Client Letter_[Draft].docx`);
-      } catch (error) { console.error(error); }
+        return Packer.toBlob(doc);
+    }
+    async function downloadClientLetter() {
+      if (!letterData) return; $('download-letter').disabled = true;
+      try { const lastName = String(chargeData?.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING'; downloadBlob(await buildClientLetterDocx(), `${lastName}_Client Letter_[Draft].docx`); } catch (error) { console.error(error); }
       finally { $('download-letter').disabled = false; }
     }
     async function makeChargePdf() {
@@ -447,24 +457,16 @@
     async function previewCharge() {
       if (!chargeData || !window.PDFLib || !window.pdfjsLib) return;
       try {
-        const canvas = $('charge-preview'); $('letter').classList.add('hidden'); $('word-letter-preview').classList.add('hidden'); canvas.classList.remove('hidden'); $('letter-preview').showModal();
+        const canvas = $('charge-preview'); $('word-letter-preview').classList.add('hidden'); canvas.classList.remove('hidden'); $('letter-preview').showModal();
         const pdf = await window.pdfjsLib.getDocument({ data: await (await makeChargePdf()).arrayBuffer() }).promise;
         const page = await pdf.getPage(1), unscaled = page.getViewport({ scale: 1 }), availableWidth = $('letter-preview').clientWidth - 32, viewport = page.getViewport({ scale: availableWidth / unscaled.width });
         canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height); await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       } catch (error) { console.error(error); }
     }
     async function previewLetter() {
-      if (!letterData || !window.PDFLib || !window.pdfjsLib) return;
-      const preview = $('word-letter-preview'); $('charge-preview').classList.add('hidden'); $('letter').classList.add('hidden'); preview.classList.remove('hidden'); preview.innerHTML = ''; $('letter-preview').showModal();
-      try {
-        const { PDFDocument, StandardFonts, rgb } = window.PDFLib, pdfDoc = await PDFDocument.create(), font = await pdfDoc.embedFont(StandardFonts.TimesRoman), bold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold), logo = await pdfDoc.embedPng(await (await fetch('./Wasatch_Vale_LLP_Logo.png')).arrayBuffer());
-        let page, y;
-        const addPage = () => { page = pdfDoc.addPage([612, 792]); page.drawImage(logo, { x: 84, y: 704, width: 444, height: 64 }); page.drawLine({ start: { x: 54, y: 690 }, end: { x: 558, y: 690 }, thickness: .8, color: rgb(.66, .51, .29) }); page.drawText('SALT LAKE CITY                                      PROVO', { x: 54, y: 36, size: 7, font: bold, color: rgb(.12, .2, .32) }); y = 664; };
-        addPage();
-        for (const paragraph of clientLetter().preview.split(/\n\s*\n/)) { const lines = wrapLine(font, paragraph.replace(/\n/g, ' '), 11, 504); for (const line of lines) { if (y < 64) addPage(); page.drawText(line, { x: 54, y, size: 11, font, color: rgb(0, 0, 0) }); y -= 15; } y -= 12; }
-        const rendered = await window.pdfjsLib.getDocument({ data: await pdfDoc.save() }).promise;
-        for (let number = 1; number <= rendered.numPages; number += 1) { const pdfPage = await rendered.getPage(number), raw = pdfPage.getViewport({ scale: 1 }), width = Math.min(760, preview.clientWidth - 16), viewport = pdfPage.getViewport({ scale: width / raw.width }), canvas = document.createElement('canvas'); canvas.className = 'letter-pdf-page'; canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height); preview.appendChild(canvas); await pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport }).promise; }
-      } catch (error) { console.error(error); }
+      if (!letterData || !window.docx || !window.docx.renderAsync) return;
+      const preview = $('word-letter-preview'); $('charge-preview').classList.add('hidden'); preview.classList.remove('hidden'); preview.innerHTML = ''; $('letter-preview').showModal();
+      try { await window.docx.renderAsync(await buildClientLetterDocx(), preview, null, { inWrapper: true, breakPages: true, renderHeaders: true, renderFooters: true, ignoreLastRenderedPageBreak: false }); } catch (error) { console.error(error); }
     }
     function closePreview() { $('letter-preview').close(); }
     function hideDraftOutputs() { calendarDeadline = null; chargeData = null; letterData = null; $('deadlines').classList.add('hidden'); $('charge-result').classList.add('hidden'); $('letter-result').classList.add('hidden'); }
@@ -539,7 +541,7 @@
       if (intakeMode === 'upload' && intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file.'; status.className = 'error'; return; }
       const intake = intakeMode === 'upload' ? intakeFileText : pastedIntake;
       if (!intake) { status.textContent = intakeMode === 'upload' ? 'Upload an intake before generating drafts.' : 'Paste an intake before generating drafts.'; status.className = 'error'; return; }
-      const deadline = addDays(localDate(dateValue), 180), today = new Date(); today.setHours(0, 0, 0, 0);
+      const deadlineInfo = adjustedDeadline(localDate(dateValue)), deadline = deadlineInfo.date, today = new Date(); today.setHours(0, 0, 0, 0);
       if (deadline < today) { hideDraftOutputs(); status.textContent = 'Deadline to file with the UALD has passed. Please consult with an attorney at Wasatch Vale LLP.'; status.className = 'error'; return; }
       hideDraftOutputs(); $('generate').disabled = true; status.textContent = ''; $('loading-dots').classList.remove('hidden');
       try {
@@ -549,7 +551,7 @@
         showDeadline(dateValue);
         chargeData = normalizeClientNameFields(enforceExactActDates(data.charge, intake), honorific);
         letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today, employeeCountMissing: !hasStatedEmployeeCount(intake) };
-        $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden');
+        $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden');
       } catch (error) { status.textContent = error.message; status.className = 'error'; }
       finally { $('generate').disabled = false; $('loading-dots').classList.add('hidden'); }
     });
