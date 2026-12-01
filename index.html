@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wasatch Vale LLP | Intake Drafting</title>
   <style>
-    :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #172b3f; background: #f4f6f8; }
-    body { margin: 0; background: linear-gradient(180deg, #edf2f6 0, #f8fafb 16rem, #f4f6f8 100%); }
+    :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #172b3f; background: #fff; }
+    body { margin: 0; background: #fff; }
     main { max-width: 880px; margin: 0 auto; padding: 3.5rem 1.25rem 4rem; }
-    h1 { margin: 0 0 2.25rem; color: #173b5c; font-family: Georgia, "Times New Roman", serif; font-size: clamp(2rem, 5vw, 2.65rem); font-weight: 600; letter-spacing: .015em; text-align: center; }
+    .logo { display: block; width: min(100%, 760px); height: auto; margin: 0 auto 2.75rem; }
     h2 { margin: 0 0 1.1rem; color: #173b5c; font-size: 1.2rem; letter-spacing: .01em; }
     .card { background: #fff; border: 1px solid #d6e0e8; border-radius: 12px; box-shadow: 0 10px 28px rgba(26, 54, 81, .08); padding: 1.65rem; margin-top: 1.25rem; }
     label { display: block; color: #263f56; font-size: .92rem; font-weight: 700; letter-spacing: .01em; margin: 1.25rem 0 .5rem; }
@@ -27,28 +27,35 @@
     .deadline { padding: .9rem 1rem; background: #f1f6f9; border: 1px solid #d5e2eb; border-radius: 7px; margin-top: .6rem; } .passed { color: #a61b1b; font-weight: 700; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #243f57; font: inherit; line-height: 1.6; background: #f7fafc; border: 1px solid #dce6ed; border-left: 4px solid #1d527c; border-radius: 0 7px 7px 0; padding: 1.1rem; }
     .notice { margin: 1rem 0 0; padding: .8rem .9rem; color: #765111; border-left: 4px solid #b66a00; background: #fff7e8; font-weight: 700; }
+    .intake-options { display: flex; gap: .65rem; margin: 0 0 1.25rem; }
+    .intake-options button { flex: 1; margin: 0; }
+    .intake-options button[aria-pressed="true"] { color: #fff; background: #1d527c; border-color: #1d527c; }
+    #upload-panel { margin: 0; }
     .hidden { display: none; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Wasatch Vale LLP</h1>
+    <img class="logo" src="./Wasatch_Vale_LLP_Logo.png" alt="Wasatch Vale LLP">
     <section class="card">
+      <div class="intake-options" role="group" aria-label="Client Intake Method">
+        <button id="paste-mode" class="secondary" type="button" aria-pressed="true">Paste Text</button>
+        <button id="file-mode" class="secondary" type="button" aria-pressed="false">Upload Intake File (.DOCX or .PDF)</button>
+      </div>
       <label for="adverse-date">Date of Adverse Action</label>
       <input id="adverse-date" type="date" required>
-      <div class="field-heading">
-        <label for="intake">Client Intake Text</label>
-        <button id="upload-intake" class="secondary" type="button">Upload Intake File</button>
+      <textarea id="intake" aria-label="Client Intake Text" placeholder="Paste the client intake here..."></textarea>
+      <div id="upload-panel" class="hidden">
+        <button id="upload-intake" class="secondary" type="button">Upload Intake File (.DOCX or .PDF)</button>
+        <input id="intake-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf" hidden>
+        <div id="file-summary" class="file-summary hidden" aria-live="polite">
+          <span id="file-summary-text"></span>
+          <button id="remove-file" class="secondary" type="button">Remove File</button>
+        </div>
       </div>
-      <input id="intake-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf" hidden>
-      <textarea id="intake" placeholder="Paste the client intake here..."></textarea>
-      <div id="file-summary" class="file-summary hidden" aria-live="polite">
-        <span id="file-summary-text"></span>
-        <button id="remove-file" class="secondary" type="button">Remove File</button>
-      </div>
-      <p id="file-status" class="helper" aria-live="polite">Paste text or upload a DOCX or text-based PDF.</p>
+      <p id="file-status" class="helper hidden" aria-live="polite"></p>
       <label for="attorney-notes">Attorney Notes or Answers</label>
-      <textarea id="attorney-notes" placeholder="Add attorney notes or answers here..."></textarea>
+      <textarea id="attorney-notes" placeholder="Causes:&#10;Honorific:&#10;Representation:&#10;Signing Attorney:"></textarea>
       <button id="generate" type="button">Generate</button>
       <p id="status" role="alert" aria-live="polite"></p>
     </section>
@@ -67,10 +74,12 @@
 
     <section id="letter-result" class="card hidden">
       <h2>Client Next-Steps Letter</h2><pre id="letter"></pre>
+      <button id="download-letter" type="button">Download Client Letter</button>
     </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="./vendor/docx.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script>
@@ -92,6 +101,8 @@
     };
     let calendarDeadline = null;
     let chargeData = null;
+    let letterData = null;
+    let intakeMode = 'paste';
     let intakeFileText = '';
     let intakeFileName = '';
     let intakeExtractionError = false;
@@ -110,7 +121,7 @@
     }
     function setFileStatus(message, isError = false) {
       $('file-status').textContent = message;
-      $('file-status').className = isError ? 'helper error' : 'helper';
+      $('file-status').className = message ? (isError ? 'helper error' : 'helper') : 'helper hidden';
     }
     function showFileSummary(message) {
       $('file-summary-text').textContent = message;
@@ -121,9 +132,17 @@
       intakeFileName = '';
       intakeExtractionError = false;
       $('intake-file').value = '';
-      $('intake').classList.remove('hidden');
       $('file-summary').classList.add('hidden');
-      setFileStatus('Paste text or upload a DOCX or text-based PDF.');
+      $('upload-intake').classList.remove('hidden');
+      setFileStatus('');
+    }
+    function setIntakeMode(mode) {
+      intakeMode = mode;
+      $('paste-mode').setAttribute('aria-pressed', String(mode === 'paste'));
+      $('file-mode').setAttribute('aria-pressed', String(mode === 'upload'));
+      $('intake').classList.toggle('hidden', mode !== 'paste');
+      $('upload-panel').classList.toggle('hidden', mode !== 'upload');
+      if (mode === 'paste') removeIntakeFile();
     }
     function supportedIntakeFile(file) {
       const name = file.name.toLowerCase();
@@ -150,8 +169,8 @@
       intakeFileName = file.name;
       intakeFileText = '';
       intakeExtractionError = false;
-      $('intake').classList.add('hidden');
-      $('file-status').classList.add('hidden');
+      $('upload-intake').classList.add('hidden');
+      setFileStatus('');
       if (!supportedIntakeFile(file)) {
         intakeExtractionError = true;
         showFileSummary(file.name);
@@ -233,6 +252,107 @@
         const count = 62; drawLines(exhibit, font, remaining.slice(0, count), 40, 720, 9, 11, color); remaining = remaining.slice(count);
       }
     }
+    function representationText(notes) {
+      return /^\s*Representation\s*:\s*Yes\s*$/im.test(notes)
+        ? 'We are glad to represent you in this matter under the terms of your engagement agreement.'
+        : 'Please note that this letter does not mean that Wasatch Vale LLP represents you. We will represent you only after we both sign an engagement agreement.';
+    }
+    function clientLetter() {
+      if (!letterData) return null;
+      const { parts, today, deadline, deadlinePassed, attorneyNotes } = letterData;
+      const deadlineText = deadlinePassed
+        ? `Important deadline: Based on the date in your intake, the deadline to file a charge with the Utah Antidiscrimination and Labor Division (UALD) was ${deadline}. An attorney will review your options with you.`
+        : `Important deadline: Your charge must be filed with the Utah Antidiscrimination and Labor Division (UALD) by ${deadline}. Please send us the information below as soon as possible so we can meet this deadline.`;
+      const requestedItems = [
+        'A recent pay stub or W-2',
+        'Any termination notice, discipline letters, or performance reviews',
+        'Any requests for accommodation and the responses you received',
+        'Any medical records related to your claim',
+        'The names and contact information of any witnesses',
+        ...(parts.missingItems || [])
+      ];
+      const preview = [
+        'DRAFT: ATTORNEY REVIEW REQUIRED',
+        'CONFIDENTIAL',
+        today,
+        parts.deliveryLine,
+        parts.clientAddressBlock,
+        `Re: Your Employment with ${parts.employer}`,
+        parts.greeting,
+        `Thank you for contacting Wasatch Vale LLP about your employment with ${parts.employer}. We have reviewed the information you provided.`,
+        parts.summary,
+        'If anything in this summary is wrong or incomplete, please let us know.',
+        deadlineText,
+        'Here is what happens next. An attorney will review your information, and we will prepare a charge for you to review. Once you approve it, you will need to sign the charge in front of a notary, so please bring a photo ID, such as a driver\'s license. After the signed charge is filed, UALD also files it with the federal Equal Employment Opportunity Commission (EEOC). UALD will then mail a copy of the charge to you and to your former employer, along with information about its voluntary mediation program. If the matter is not resolved through mediation, UALD will investigate.',
+        `To prepare your charge, please send us copies of the following and keep the originals:\n\n${requestedItems.map((item) => `- ${item}`).join('\n')}`,
+        'In the meantime, please keep all documents, emails, and text messages related to your job, and do not delete anything. Let us know right away if your address or phone number changes. We also recommend that you not post about your former job or this matter on social media.',
+        representationText(attorneyNotes),
+        `If you have any questions, please call us at (801) 555-0142.\n\nSincerely,\n\nWASATCH VALE LLP\n\n\n\n${parts.signingAttorney}`
+      ].join('\n\n');
+      return { deadlineText, preview, requestedItems };
+    }
+    function docParagraph(docx, text, options = {}) {
+      return new docx.Paragraph({ text, spacing: { line: 240, after: 240 }, ...options });
+    }
+    function footerParagraph(docx, text, alignment, options = {}) {
+      return new docx.Paragraph({ alignment, spacing: { after: 0, line: 180 }, children: [new docx.TextRun({ text, font: 'Arial', size: 15, color: '4A5568', ...options })] });
+    }
+    async function downloadClientLetter() {
+      if (!letterData || !window.docx) return;
+      const status = $('status'); $('download-letter').disabled = true;
+      try {
+        const docx = window.docx, letter = clientLetter();
+        const logoResponse = await fetch('./Wasatch_Vale_LLP_Logo.png');
+        if (!logoResponse.ok) throw new Error('Unable to load the letterhead logo.');
+        const logoData = await logoResponse.arrayBuffer();
+        const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = docx;
+        const noBorder = { style: BorderStyle.NONE, color: 'FFFFFF', size: 0 };
+        const footer = new Footer({ children: [
+          new Paragraph({ borders: { top: { style: BorderStyle.SINGLE, color: 'A8814A', size: 6, space: 6 } }, spacing: { after: 0, line: 120 } }),
+          new Table({ width: { size: 9360, type: WidthType.DXA }, borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder, insideHorizontal: noBorder, insideVertical: noBorder }, rows: [new TableRow({ children: [
+            new TableCell({ width: { size: 4680, type: WidthType.DXA }, borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder }, children: [
+              footerParagraph(docx, 'SALT LAKE CITY', AlignmentType.LEFT, { bold: true, color: '1E3352', characterSpacing: 20 }),
+              footerParagraph(docx, '460 South 400 East, Suite 300', AlignmentType.LEFT),
+              footerParagraph(docx, 'Salt Lake City, Utah 84111', AlignmentType.LEFT),
+              new Paragraph({ alignment: AlignmentType.LEFT, spacing: { after: 0, line: 180 }, children: [new TextRun({ text: 'P: ', font: 'Arial', size: 15, color: 'A8814A', bold: true }), new TextRun({ text: '(801) 555-0142', font: 'Arial', size: 15, color: '4A5568' })] })
+            ] }),
+            new TableCell({ width: { size: 4680, type: WidthType.DXA }, borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder }, children: [
+              footerParagraph(docx, 'PROVO', AlignmentType.RIGHT, { bold: true, color: '1E3352', characterSpacing: 20 }),
+              footerParagraph(docx, '86 North University Avenue, Suite 210', AlignmentType.RIGHT),
+              footerParagraph(docx, 'Provo, Utah 84601', AlignmentType.RIGHT),
+              new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { after: 0, line: 180 }, children: [new TextRun({ text: 'P: ', font: 'Arial', size: 15, color: 'A8814A', bold: true }), new TextRun({ text: '(801) 555-0187', font: 'Arial', size: 15, color: '4A5568' })] })
+            ] })
+          ] })] }),
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60 }, children: [new TextRun({ text: 'wasatchvalellp.com', font: 'Arial', size: 15, color: '1E3352', bold: true, characterSpacing: 10 })] })
+        ] });
+        const children = [
+          new Paragraph({ children: [new TextRun({ text: 'DRAFT: ATTORNEY REVIEW REQUIRED', bold: true, color: 'C00000' })], spacing: { line: 240, after: 240 } }),
+          new Paragraph({ children: [new TextRun({ text: 'CONFIDENTIAL', bold: true })], spacing: { line: 240, after: 240 } }),
+          new Paragraph({ text: letterData.today, alignment: AlignmentType.CENTER, spacing: { line: 240, after: 240 } }),
+          new Paragraph({ children: [new TextRun({ text: letterData.parts.deliveryLine, bold: true, italics: true })], spacing: { line: 240, after: 240 } }),
+          ...letterData.parts.clientAddressBlock.split('\n').map((line) => docParagraph(docx, line, { spacing: { line: 240, after: 0 } })),
+          docParagraph(docx, `Re: Your Employment with ${letterData.parts.employer}`, { children: [new TextRun({ text: `Re: Your Employment with ${letterData.parts.employer}`, bold: true, italics: true })] }),
+          docParagraph(docx, letterData.parts.greeting),
+          docParagraph(docx, `Thank you for contacting Wasatch Vale LLP about your employment with ${letterData.parts.employer}. We have reviewed the information you provided.`),
+          docParagraph(docx, letterData.parts.summary),
+          docParagraph(docx, 'If anything in this summary is wrong or incomplete, please let us know.'),
+          new Paragraph({ children: [new TextRun({ text: 'Important deadline:', bold: true }), new TextRun({ text: ` ${letter.deadlineText.replace(/^Important deadline:\s*/, '')}` })], spacing: { line: 240, after: 240 } }),
+          docParagraph(docx, 'Here is what happens next. An attorney will review your information, and we will prepare a charge for you to review. Once you approve it, you will need to sign the charge in front of a notary, so please bring a photo ID, such as a driver\'s license. After the signed charge is filed, UALD also files it with the federal Equal Employment Opportunity Commission (EEOC). UALD will then mail a copy of the charge to you and to your former employer, along with information about its voluntary mediation program. If the matter is not resolved through mediation, UALD will investigate.'),
+          docParagraph(docx, 'To prepare your charge, please send us copies of the following and keep the originals:'),
+          ...letter.requestedItems.map((item) => new Paragraph({ text: item, bullet: { level: 0 }, spacing: { line: 240, after: 0 } })),
+          docParagraph(docx, 'In the meantime, please keep all documents, emails, and text messages related to your job, and do not delete anything. Let us know right away if your address or phone number changes. We also recommend that you not post about your former job or this matter on social media.'),
+          docParagraph(docx, representationText(letterData.attorneyNotes)),
+          docParagraph(docx, 'If you have any questions, please call us at (801) 555-0142.'),
+          new Paragraph({ text: 'Sincerely,', indent: { left: 4680 }, spacing: { line: 240, after: 960 } }),
+          new Paragraph({ text: 'WASATCH VALE LLP', indent: { left: 4680 }, spacing: { line: 240, after: 720 } }),
+          new Paragraph({ text: letterData.parts.signingAttorney, indent: { left: 4680 }, spacing: { line: 240, after: 0 } })
+        ];
+        const doc = new Document({ creator: 'Wasatch Vale LLP', styles: { default: { document: { run: { font: 'Times New Roman', size: 24 }, paragraph: { spacing: { line: 240, after: 240 } } } } }, sections: [{ properties: { page: { width: 12240, height: 15840, margin: { top: 1800, right: 1440, bottom: 1800, left: 1440, header: 620, footer: 500 } } }, headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: logoData, transformation: { width: 360, height: 52 }, type: 'png' })] })] }) }, footers: { default: footer }, children }] });
+        const lastName = String(chargeData?.lastName || 'MISSING').replace(/[\\/:*?"<>|]/g, '').trim() || 'MISSING';
+        downloadBlob(await Packer.toBlob(doc), `${lastName}_Client Letter_[Draft].docx`);
+      } catch (error) { status.textContent = error.message || 'Unable to create the Client Letter.'; status.className = 'error'; }
+      finally { $('download-letter').disabled = false; }
+    }
     async function downloadCharge() {
       if (!chargeData || !window.PDFLib) return;
       const status = $('status'); $('download-charge').disabled = true; status.className = ''; status.textContent = 'Preparing UALD Charge PDF…';
@@ -250,7 +370,9 @@
       } catch (error) { status.textContent = error.message || 'Unable to create the UALD Charge PDF.'; status.className = 'error'; }
       finally { $('download-charge').disabled = false; }
     }
-    $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge);
+    $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge); $('download-letter').addEventListener('click', downloadClientLetter);
+    $('paste-mode').addEventListener('click', () => setIntakeMode('paste'));
+    $('file-mode').addEventListener('click', () => setIntakeMode('upload'));
     $('upload-intake').addEventListener('click', () => $('intake-file').click());
     $('intake-file').addEventListener('change', uploadIntakeFile);
     $('remove-file').addEventListener('click', removeIntakeFile);
@@ -259,14 +381,18 @@
       if (!dateValue) { status.textContent = 'A date of adverse action is required before generating.'; status.className = 'error'; return; }
       showDeadline(dateValue);
       if (intakeExtracting) { status.textContent = 'Wait for intake-file text extraction to finish before generating.'; status.className = 'error'; return; }
-      if (intakeFileName && intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file. Remove the file before generating with pasted text.'; status.className = 'error'; return; }
-      const intake = intakeFileName ? intakeFileText : pastedIntake;
-      if (!intake) { status.textContent = 'Paste or upload an intake before generating drafts.'; status.className = 'error'; return; }
+      if (intakeMode === 'upload' && intakeExtractionError) { status.textContent = 'No readable text was extracted from the intake file.'; status.className = 'error'; return; }
+      const intake = intakeMode === 'upload' ? intakeFileText : pastedIntake;
+      if (!intake) { status.textContent = intakeMode === 'upload' ? 'Upload an intake before generating drafts.' : 'Paste an intake before generating drafts.'; status.className = 'error'; return; }
       $('generate').disabled = true; status.textContent = 'Generating draft materials…';
       try {
-        const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intake, attorneyNotes, today: displayDate(new Date()), ualdDeadline: displayDate(addDays(localDate(dateValue), 180)) }) });
+        const deadline = addDays(localDate(dateValue), 180), today = new Date(), ualdDeadline = displayDate(deadline), currentDate = displayDate(today);
+        today.setHours(0, 0, 0, 0);
+        const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intake, attorneyNotes, today: currentDate, ualdDeadline }) });
         const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Unable to generate draft materials.');
-        chargeData = data.charge; $('letter').textContent = data.letter; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden'); status.textContent = 'Draft materials generated.';
+        chargeData = data.charge;
+        letterData = { parts: data.letterParts, today: currentDate, deadline: ualdDeadline, deadlinePassed: deadline < today, attorneyNotes };
+        $('letter').textContent = clientLetter().preview; $('charge-result').classList.remove('hidden'); $('letter-result').classList.remove('hidden'); status.textContent = 'Draft materials generated.';
       } catch (error) { status.textContent = error.message; status.className = 'error'; }
       finally { $('generate').disabled = false; }
     });
