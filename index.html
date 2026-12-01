@@ -52,6 +52,9 @@
     .letter-preview-link:hover { color: #163f61; background: transparent; border: 0; transform: none; }
     #letter { max-height: calc(100vh - 5rem); margin: 0; overflow: auto; }
     #charge-preview { display: block; width: 100%; height: auto; }
+    #word-letter-preview { display: flex; gap: 2rem; height: calc(100vh - 5rem); overflow: auto; padding: .5rem; background: #e7edf1; }
+    .word-page { flex: 0 0 min(8.5in, calc(50vw - 3rem)); min-height: 11in; box-sizing: border-box; padding: .55in .7in .55in; background: #fff; box-shadow: 0 2px 10px rgba(20, 40, 55, .2); color: #111; font: 11pt/1.45 "Times New Roman", serif; white-space: pre-wrap; }
+    .word-letterhead { display: block; width: 100%; height: auto; margin: 0 auto .28in; } .word-page-text { white-space: pre-wrap; } .word-footer { margin-top: .35in; padding-top: .12in; border-top: 1px solid #a8814a; color: #4a5568; font: 7pt/1.3 Arial, sans-serif; }
     @media (max-width: 620px) { .cause-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .hidden { display: none; }
     .page-footer { margin: 1.25rem 0 0; color: #789; font-size: .78rem; text-align: center; }
@@ -123,7 +126,7 @@
     </section>
   </main>
   <footer class="page-footer">© 2026 Wasatch Vale LLP</footer>
-  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre><canvas id="charge-preview" class="hidden" aria-label="UALD Charge PDF preview"></canvas></dialog>
+  <dialog id="letter-preview"><button id="close-letter-preview" class="letter-preview-close secondary" type="button" aria-label="Close">×</button><pre id="letter"></pre><canvas id="charge-preview" class="hidden" aria-label="UALD Charge PDF preview"></canvas><div id="word-letter-preview" class="hidden"></div></dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="./vendor/docx.umd.js"></script>
@@ -445,13 +448,18 @@
     async function previewCharge() {
       if (!chargeData || !window.PDFLib || !window.pdfjsLib) return;
       try {
-        const canvas = $('charge-preview'); $('letter').classList.add('hidden'); canvas.classList.remove('hidden'); $('letter-preview').showModal();
+        const canvas = $('charge-preview'); $('letter').classList.add('hidden'); $('word-letter-preview').classList.add('hidden'); canvas.classList.remove('hidden'); $('letter-preview').showModal();
         const pdf = await window.pdfjsLib.getDocument({ data: await (await makeChargePdf()).arrayBuffer() }).promise;
         const page = await pdf.getPage(1), unscaled = page.getViewport({ scale: 1 }), availableWidth = $('letter-preview').clientWidth - 32, viewport = page.getViewport({ scale: availableWidth / unscaled.width });
         canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height); await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       } catch (error) { console.error(error); }
     }
-    function previewLetter() { $('charge-preview').classList.add('hidden'); $('letter').classList.remove('hidden'); $('letter-preview').showModal(); }
+    function previewLetter() {
+      const text = clientLetter().preview, lines = text.split('\n'), splitAt = Math.ceil(lines.length * .56), first = lines.slice(0, splitAt).join('\n'), second = lines.slice(splitAt).join('\n');
+      const page = (body) => `<section class="word-page"><img class="word-letterhead" src="./Wasatch_Vale_LLP_Logo.png" alt="Wasatch Vale LLP"><div class="word-page-text"></div><div class="word-footer">SALT LAKE CITY&nbsp;&nbsp; • &nbsp;&nbsp;PROVO</div></section>`;
+      const preview = $('word-letter-preview'); preview.innerHTML = `${page(first)}${page(second)}`; preview.querySelectorAll('.word-page-text')[0].textContent = first; preview.querySelectorAll('.word-page-text')[1].textContent = second;
+      $('charge-preview').classList.add('hidden'); $('letter').classList.add('hidden'); preview.classList.remove('hidden'); $('letter-preview').showModal();
+    }
     function closePreview() { $('letter-preview').close(); }
     function hideDraftOutputs() { calendarDeadline = null; chargeData = null; letterData = null; $('deadlines').classList.add('hidden'); $('charge-result').classList.add('hidden'); $('letter-result').classList.add('hidden'); }
     $('calendar').addEventListener('click', makeCalendar); $('download-charge').addEventListener('click', downloadCharge); $('download-letter').addEventListener('click', downloadClientLetter);
