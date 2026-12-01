@@ -292,7 +292,8 @@
       return { deadlineText, preview, requestedItems };
     }
     function docParagraph(docx, text, options = {}) {
-      return new docx.Paragraph({ text, spacing: { line: 240, after: 240 }, ...options });
+      const { children, spacing, ...paragraphOptions } = options;
+      return new docx.Paragraph({ ...paragraphOptions, children: children || [new docx.TextRun({ text })], spacing: { line: 240, after: 240, ...spacing } });
     }
     function footerParagraph(docx, text, alignment, options = {}) {
       return new docx.Paragraph({ alignment, spacing: { after: 0, line: 180 }, children: [new docx.TextRun({ text, font: 'Arial', size: 15, color: '4A5568', ...options })] });
